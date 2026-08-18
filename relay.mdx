@@ -1,5 +1,5 @@
 ---
-title: "Relay — Encrypt and Decrypt Data in Transit"
+title: "Relay — Encrypt and Decrypt Sensitive Data in Transit"
 sidebarTitle: "Relay"
 description: "Relay is a configurable network proxy that encrypts or decrypts sensitive data as requests flow between your app and any destination API or service."
 ---
@@ -273,6 +273,14 @@ The Evervault CLI lets you create, configure, and deploy relays from the command
 mTLS (mutual TLS) lets Relay authenticate with the destination server using a client certificate, adding an extra layer of transport security between Relay and the downstream service. This is only required when the destination mandates client certificate authentication—most integrations don't need it.
 
 mTLS must be enabled by Evervault. Contact [support@evervault.com](mailto:support@evervault.com) to request it for your relay.
+
+### Fixed regions
+
+Evervault operates an active-active infrastructure across multiple regions and availability zones. If you need to, you can pin requests to a specific region (`us` or `eu`) by inserting the region code into your relay domain. For example, if your relay domain is `your-app-12345.relay.evervault.app`, use `your-app-12345.us.relay.evervault.app` to route traffic through the US region.
+
+<Warning>
+  Fixed-region routing is not covered by Evervault's SLA. Use it only when a specific data-residency requirement demands it.
+</Warning>
 
 ### Forward proxy mode
 

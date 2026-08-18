@@ -1,7 +1,7 @@
 ---
-title: "Accept Apple Pay Payments with Evervault"
+title: "Apple Pay Integration Guide for Evervault Merchants"
 sidebarTitle: "Apple Pay"
-description: "Integrate Apple Pay into your payment flows using Evervault's Apple Pay component, which intercepts tokens and gives you direct access to encrypted payment data."
+description: "Add Apple Pay to your checkout with Evervault. Intercept tokens, receive encrypted payment credentials, and send them to any payment processor using Relay."
 ---
 
 Apple Pay lets customers pay using credit or debit cards stored in their Apple Wallet, authenticated via Face ID or Touch ID, without ever entering a card number. Evervault's Apple Pay component intercepts the Apple Pay token before it reaches your application code and returns the payment credentials as Evervault-encrypted values. You can then forward those encrypted values to any payment processor using [Relay](/relay) — with no PSP-specific Apple Pay configuration and no certificate management.
@@ -165,7 +165,39 @@ The full payment method object looks like this:
   "eci": "5",
   "paymentDataType": "3DSecure",
   "transactionType": "oneOff",
-  "transactionId": "5ee9e294a2e79032ca7529b2050c2a878187c54a54f07559cff8281fb9b4716c"
+  "transactionId": "5ee9e294a2e79032ca7529b2050c2a878187c54a54f07559cff8281fb9b4716c",
+  "billingContact": {
+    "familyName": "Doe",
+    "givenName": "John",
+    "phoneticFamilyName": null,
+    "phoneticGivenName": null,
+    "emailAddress": "john.doe@example.com",
+    "phoneNumber": "1234567890",
+    "address": {
+      "addressLines": ["123 Main St", "Apt 4B"],
+      "administrativeArea": "State",
+      "country": "Country",
+      "countryCode": "XX",
+      "locality": "City",
+      "postalCode": "12345",
+      "subAdministrativeArea": "",
+      "subLocality": ""
+    }
+  },
+  "shippingContact": {
+    "familyName": "Doe",
+    "givenName": "John",
+    "phoneticFamilyName": null,
+    "phoneticGivenName": null,
+    "emailAddress": "john.doe@example.com",
+    "phoneNumber": "1234567890"
+  },
+  "shippingMethod": {
+    "id": "standard",
+    "label": "Standard Shipping",
+    "amount": 299,
+    "detail": "3-5 business days"
+  }
 }
 ```
 
@@ -176,6 +208,8 @@ Key fields to know:
 - `transactionType` — `oneOff`, `recurring`, or `disbursement`, based on how you created the transaction.
 - `transactionId` — Apple's token identifier. Some gateways require it when submitting the transaction.
 - `billingContact` and `shippingContact` — populated only when those fields were requested.
+- `shippingMethod` — populated when you configured `shippingMethods` and the customer selected one.
+- `phoneticFamilyName` and `phoneticGivenName` — populated when the customer's Apple Wallet contact includes a phonetic name (common in locales such as Japan). Both are `null` when no phonetic reading is available.
 
 </Steps>
 
@@ -289,6 +323,126 @@ const apple = evervault.ui.applePay(transaction, {
         { label: "Shipping", amount: shippingAmount },
       ],
     };
+  },
+});
+```
+
+### Offering shipping methods
+
+For one-off payment transactions, pass `shippingType` and a `shippingMethods` list so the Apple Pay sheet lets the customer choose how their order is fulfilled. Amounts use the smallest currency unit (for example, cents). Mark one method with `selected: true` when the transaction `amount` already includes that method's cost; if none are marked, the first method is selected by default.
+
+`shippingMethods` are only supported on one-off payment transactions — recurring and disbursement transactions do not accept them. Providing `shippingMethods` implicitly enables shipping on the sheet (`requestShipping`).
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  shippingType: "shipping", // "shipping" | "delivery" | "storePickup" | "servicePickup"
+  shippingMethods: [
+    {
+      id: "standard",
+      label: "Standard Shipping",
+      amount: 299,
+      detail: "3-5 business days",
+      selected: true,
+    },
+    {
+      id: "express",
+      label: "Express Shipping",
+      amount: 999,
+      detail: "1-2 business days",
+    },
+  ],
+  process: async (paymentMethod) => {
+    console.log(paymentMethod.shippingMethod);
+    // { id: "express", label: "Express Shipping", amount: 999, detail: "..." }
+  },
+});
+```
+
+### Responding to shipping method changes
+
+Pass `onShippingMethodSelected` to recompute the total when the customer picks a different shipping method. Return an updated `amount` and optional `lineItems`, in the same shape as `onShippingAddressChange`.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  shippingType: "shipping",
+  shippingMethods: [
+    { id: "standard", label: "Standard Shipping", amount: 299, detail: "3-5 business days", selected: true },
+    { id: "express", label: "Express Shipping", amount: 999, detail: "1-2 business days" },
+  ],
+  onShippingMethodSelected: async (method) => {
+    const lineItems = getLineItems(); // goods only
+    return {
+      amount: calculateTotal(lineItems) + method.amount,
+      lineItems: [...lineItems, { label: method.label, amount: method.amount }],
+    };
+  },
+});
+```
+
+### Aborting an active session
+
+If the customer changes their shipping address to a country that uses a different currency, you cannot update the currency on an open Apple Pay sheet. Call `abort()` to dismiss the sheet, update your transaction with the new currency and country, then let the customer tap the Apple Pay button again. Note that `abort()` only works before the customer authorises payment — once they have authorised, use `fail()` in the `process` callback instead.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  requestShipping: true,
+  onShippingAddressChange: async (address) => {
+    const newCurrency = currencyForCountry(address.country);
+
+    if (newCurrency !== transaction.details.currency) {
+      await apple.abort();
+      return { amount: 0, lineItems: [] };
+    }
+
+    return {
+      amount: calculateTotal(address),
+      lineItems: getLineItems(address),
+    };
+  },
+  process: async (paymentMethod) => {
+    // ...
+  },
+});
+
+apple.on("cancel", () => {
+  // Update checkout form currency/country and recreate the transaction if needed
+});
+```
+
+### Prefilling billing and shipping contact
+
+If you know the customer's billing or shipping details (for example, from a logged-in checkout), prefill them on the Apple Pay sheet with `billingContact` and `shippingContact`. Set `requestBillingAddress: true` and `requestShipping: true` so the postal address fields appear on the sheet.
+
+These options apply to payment and recurring transactions only. Disbursement transactions use `requiredRecipientDetails` on the transaction object instead.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  requestBillingAddress: true,
+  requestShipping: true,
+  billingContact: {
+    givenName: "Jane",
+    familyName: "Doe",
+    addressLines: ["123 Main St"],
+    locality: "San Francisco",
+    administrativeArea: "CA",
+    postalCode: "94105",
+    countryCode: "US",
+    country: "United States",
+  },
+  shippingContact: {
+    givenName: "Jane",
+    familyName: "Doe",
+    emailAddress: "jane.doe@example.com",
+    phoneNumber: "+14155550100",
+    addressLines: ["123 Main St"],
+    locality: "San Francisco",
+    administrativeArea: "CA",
+    postalCode: "94105",
+    countryCode: "US",
+    country: "United States",
+  },
+  process: async (paymentMethod) => {
+    // ...
   },
 });
 ```

@@ -1,7 +1,7 @@
 ---
 title: "Fingerprint — Retrieve Metadata from Encrypted Values"
 sidebarTitle: "Fingerprint"
-description: "The Evervault Fingerprint API returns metadata about any encrypted value—such as card brand, last four digits, or BIN—without decrypting the underlying data."
+description: "Retrieve card brand, last four digits, BIN, and more from an encrypted card token without decrypting the underlying value or handling plaintext data."
 ---
 
 The Fingerprint API lets you retrieve metadata about an encrypted value without ever decrypting it. Pass an encrypted card token and receive back the card brand, last four digits, BIN, funding type, issuing country, and more—all without the plaintext card number leaving the Evervault encryption boundary. This is useful for displaying card details in a UI, routing transactions by card brand, detecting duplicate card submissions, and filtering by card characteristics before processing.
@@ -25,7 +25,7 @@ The Fingerprint API lets you retrieve metadata about an encrypted value without 
 
 ## API endpoint
 
-```
+```http
 POST https://api.evervault.com/fingerprint
 ```
 

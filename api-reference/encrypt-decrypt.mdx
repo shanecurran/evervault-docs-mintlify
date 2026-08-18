@@ -1,7 +1,7 @@
 ---
-title: Encrypt and Decrypt API Endpoints
+title: "Evervault Encrypt and Decrypt API — REST Reference"
 sidebarTitle: Encrypt & Decrypt
-description: Use the Evervault Encrypt API to encrypt data server-side and the Decrypt API to retrieve plaintext values. Supports strings, objects, numbers, booleans, and files.
+description: "Use the Evervault Encrypt API to protect JSON values and files, and the Decrypt API to restore plaintext. Supports strings, objects, numbers, and booleans."
 ---
 
 The Encrypt and Decrypt endpoints let you protect and retrieve sensitive data without integrating a dedicated encryption library. Send any valid JSON value — a string, number, boolean, object, or array — and receive an encrypted equivalent in Evervault's `ev:...` token format. Pass those tokens back to the Decrypt endpoint to recover the original plaintext. For binary content, set the `Content-Type` to `application/octet-stream` and stream the file directly in the request body.

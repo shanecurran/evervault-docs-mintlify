@@ -1,7 +1,7 @@
 ---
-title: 3D Secure Sessions API Reference
+title: "Evervault 3D Secure Sessions — Create and Retrieve"
 sidebarTitle: 3D Secure API
-description: Create and retrieve 3D Secure authentication sessions using the Evervault API to integrate 3DS into your payment flows.
+description: "Create and retrieve Evervault 3D Secure authentication sessions to add 3DS challenge flows to your payment processing without direct protocol handling."
 ---
 
 The 3D Secure API lets you create and retrieve authentication sessions without interacting directly with the complex 3DS protocol. Evervault runs its own 3DS server, manages the fingerprinting device-data collection, and surfaces only the fields you need. Your backend creates a session, passes the session ID to your frontend SDK to display any issuer challenge, and then retrieves the resulting cryptogram and ECI value to forward to your payment gateway.

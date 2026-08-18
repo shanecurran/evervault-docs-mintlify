@@ -1,7 +1,7 @@
 ---
-title: "Enclaves — Confidential Computing with AWS Nitro"
+title: "Enclaves — Run Workloads in AWS Nitro Secure Enclaves"
 sidebarTitle: "Enclaves"
-description: "Evervault Enclaves let you deploy Docker containers inside AWS Nitro secure enclaves with cryptographic attestation, giving you a tamper-proof compute environment."
+description: "Deploy Docker containers in AWS Nitro Enclaves with cryptographic attestation and no persistent storage, shell access, or direct network exposure."
 ---
 
 Evervault Enclaves are the easiest way to build, deploy, and scale applications in a confidential computing environment. They let you migrate existing Docker-based workloads into AWS Nitro Enclaves—isolated compute environments with no persistent storage, no shell access, and cryptographic proof of exactly what code is running. Evervault abstracts away the complexity of VSock networking, TLS provisioning, and attestation, so you can focus on your application code rather than enclave infrastructure.
@@ -117,7 +117,7 @@ Traffic into your process is plain TCP on a loopback port—your service doesn't
 
     The CLI tracks the deployment. Once it stabilizes, you'll see:
 
-    ```
+    ```text
     Enclave deployed successfully.
     Your Enclave is now available at https://<enclave_name>.<app_uuid>.enclave.evervault.com
     ```
@@ -344,7 +344,7 @@ Restrict outbound traffic to specific hosts using `destinations`. Requests to ho
 ```toml
 [egress]
 enabled      = true
-destinations = ["api.stripe.com", "*.my-internal-services.com"]
+destinations = ["api.stripe.com", "*.your-backend.com"]
 ```
 
 ## TLS termination

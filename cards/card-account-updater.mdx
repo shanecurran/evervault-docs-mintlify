@@ -1,7 +1,7 @@
 ---
-title: "Card Account Updater — Keep Card Details Current Automatically"
+title: "Card Account Updater — Automatic Card-on-File Updates"
 sidebarTitle: "Account Updater"
-description: "Evervault Card Account Updater automatically syncs card-on-file details from card issuers so you always have the latest card information for recurring billing."
+description: "Automatically sync card-on-file details from card issuers so you always have the latest card number and expiry for recurring billing."
 ---
 
 Card Account Updater (CAU) is a service offered by major card networks that automatically updates card-on-file details when a customer's card is reissued, expires, or is replaced. Rather than waiting for a failed transaction or asking your customer to re-enter their card details, Evervault retrieves the updated information directly from the issuer and delivers it to you through a webhook.
@@ -94,10 +94,6 @@ When the card network sends an update, Evervault fires a `payments.card.updated`
 
 Use the `status` field on the card object inside `data` to determine what action to take:
 
-</Steps>
-
-## Handling update results
-
 <AccordionGroup>
   <Accordion title="New account number or new expiry date">
     When the issuer issues a new card number or updates an expiry, the original card's `status` is set to `replaced` and the `replacement` field is populated with the UUID of the new Card object. Retrieve the replacement card from the [Cards API](https://docs.evervault.com/api#retrieveCard) to get the latest encrypted card number and expiry before your next transaction.
@@ -111,6 +107,8 @@ Use the `status` field on the card object inside `data` to determine what action
     If the update request indicates that the card on file is invalid — for example, due to a PAN or expiry mismatch — the card's `status` is set to `invalid`. Check your system of record or contact the cardholder to obtain the correct payment details.
   </Accordion>
 </AccordionGroup>
+
+</Steps>
 
 ## Testing
 

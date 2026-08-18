@@ -1,7 +1,7 @@
 ---
-title: "Pre-Chargeback Alerts — Resolve Disputes Before They Escalate"
+title: "Pre-Chargeback Alerts — Stop Disputes Before Chargebacks"
 sidebarTitle: "Pre-Chargeback Alerts"
-description: "Receive pre-chargeback alerts from Visa (Verifi RDR) and Mastercard/Amex/Discover (Ethoca) when customers dispute a transaction, giving you time to resolve it before a formal chargeback."
+description: "Get notified via Verifi RDR and Ethoca when a customer disputes a transaction, giving you a window to resolve it before a formal chargeback is filed."
 ---
 
 Pre-chargeback alerts notify you the moment a cardholder raises a dispute with their issuer, giving you a window to resolve it before it escalates to a formal chargeback. Keeping your chargeback ratio low protects your standing with card networks like Visa and Mastercard and avoids associated fines and program enrolment.
@@ -449,6 +449,250 @@ Optional field constraints:
 | `transactionRefundOutcome` | `REFUNDED` or `NOT_REFUNDED` — only when `status` is `RESOLVED` |
 | `transactionAcquirerReferenceNumber` | Must be exactly 23 characters |
 | `transactionAuthorizationCode` | Must be exactly 6 characters |
+
+---
+
+## The alert object
+
+When Evervault receives an alert from one of the networks, it creates an alert record. Here is a full example of an alert object:
+
+```json
+{
+  "id": "{chargeback_alert_id}",
+  "merchantId": "{merchant_id}",
+  "alertType": "ETHOCA_ALERT",
+  "alertNetworkId": "1234567890",
+  "status": "ACTION_REQUIRED",
+  "chargebackReasonCode": "10.4",
+  "transactionAmountInCents": 4999,
+  "transactionCurrencyCode": "USD",
+  "transactionAuthorizedAt": "2025-02-10T10:30:00Z",
+  "actionRequiredDeadline": "2025-02-17T10:30:00Z",
+  "transactionAuthorizationCode": "ABC123",
+  "transactionAcquirerReferenceNumber": "74027012345678901234567",
+  "transactionStatementDescriptor": "EXAMPLE STORE",
+  "transactionCardBin": "424242",
+  "card": {
+    "bin": "424242",
+    "lastFour": "4242",
+    "brand": "VISA",
+    "issuer": "Example Bank"
+  },
+  "transactionRefundOutcome": null,
+  "transactionNetworkId": null,
+  "subscriptionCancelOutcome": null,
+  "note": "Customer requested immediate review",
+  "createdAt": "2025-02-11T10:30:00Z"
+}
+```
+
+<ResponseField name="alertType" type="string">
+  Either `ETHOCA_ALERT` or `VERIFI_RDR`.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  `ACTION_REQUIRED` (Ethoca only), `RESOLVED`, or `INVALID`.
+</ResponseField>
+
+<ResponseField name="chargebackReasonCode" type="string">
+  The reason code for the dispute, as defined by the card network. See [Reason codes](#reason-codes) for a full reference.
+</ResponseField>
+
+<ResponseField name="transactionAuthorizedAt" type="string">
+  ISO 8601 timestamp (UTC) of when the transaction was authorised.
+</ResponseField>
+
+<ResponseField name="actionRequiredDeadline" type="string">
+  ISO 8601 timestamp (UTC) by which you must act for Ethoca alerts. If you do not act before this deadline, the chargeback proceeds regardless of whether you issue a refund.
+</ResponseField>
+
+<ResponseField name="transactionAcquirerReferenceNumber" type="string">
+  The ARN (acquirer reference number), which is useful when communicating with your PSP to identify the transaction.
+</ResponseField>
+
+<ResponseField name="transactionStatementDescriptor" type="string">
+  The descriptor that appeared on the cardholder's statement.
+</ResponseField>
+
+<ResponseField name="transactionCardBin" type="string">
+  First 6–11 digits of the card number. Also included in `card.bin`.
+</ResponseField>
+
+<ResponseField name="card" type="object">
+  Card details for the disputed transaction, when available. Contains `bin` (BIN/IIN), `lastFour` (last four digits), `brand` (card scheme, e.g. `VISA` or `MASTERCARD`), and `issuer` (issuing bank name).
+</ResponseField>
+
+<ResponseField name="transactionRefundOutcome" type="string | null">
+  Populated when a refund outcome is known. For Verifi RDR alerts, this is set automatically. `REFUNDED` or `NOT_REFUNDED` when present.
+</ResponseField>
+
+---
+
+## The configuration object
+
+When an enrolment's status changes, the `payments.pre-chargeback-enrolment-status.updated` event includes a configuration object in `data`. Here is a full example:
+
+```json
+{
+  "id": "{chargeback_alerts_enrolment_id}",
+  "merchantId": "{merchant_id}",
+  "type": "ETHOCA_ALERT",
+  "oldStatus": "PENDING",
+  "status": "ACTIVE",
+  "updatedAt": "2025-02-11T10:30:00Z"
+}
+```
+
+<ResponseField name="id" type="string">
+  Evervault enrolment UUID (e.g. `chargeback_alerts_enrolment_...`).
+</ResponseField>
+
+<ResponseField name="merchantId" type="string">
+  Evervault merchant ID the enrolment belongs to.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  Enrolment network: `ETHOCA_ALERT` or `VERIFI_RDR`.
+</ResponseField>
+
+<ResponseField name="oldStatus" type="string | null">
+  Status before this update. `null` on the first event for a new enrolment.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current enrolment status after the update. See [Enrolment statuses](#enrolment-statuses) for possible values.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="string">
+  ISO 8601 timestamp (UTC) when the enrolment was last updated.
+</ResponseField>
+
+<Note>
+  Provider-specific configuration (Ethoca descriptors, Verifi BIN/CAID, and so on) is not included in the webhook payload. Retrieve the merchant via the [Merchants API](https://docs.evervault.com/api#getMerchant) if you need the full enrolment details.
+</Note>
+
+---
+
+## Errors
+
+Pre-chargeback alert endpoints return standard Evervault API error responses. Common cases:
+
+| HTTP status | When |
+|-------------|------|
+| `400` | The request is invalid — for example, an invalid field in an update or simulate request (such as an unrecognised `action`, `status`, `cardScheme`, or `transactionRefundOutcome`); invalid, empty, or partial rule `parameters`; creating a rule for a merchant not enrolled in Verifi RDR; a rule already exists for the merchant; or malformed query parameters on the alerts list. |
+| `403` | The simulate endpoint was called with a Live app. Simulate is only available for Sandbox apps. |
+| `404` | The requested resource was not found — for example, an alert or rule ID that does not exist, a rule that does not belong to the merchant, a merchant that does not exist or is not yours, or pre-chargeback alerts that have not been configured for the app. |
+| `422` | The alert network rejected the request — for example, attempting to action an alert that is already resolved. |
+
+---
+
+## Reason codes
+
+Each alert includes a `chargebackReasonCode` field that identifies why the dispute was raised. The codes differ by card network.
+
+### Visa
+
+| Code | Description |
+|------|-------------|
+| 10.1 — EMV Liability Shift Counterfeit Fraud | A counterfeit copy of the cardholder's chip card was used to make fraudulent purchases. |
+| 10.2 — EMV Liability Shift Non-Counterfeit Fraud | The cardholder's chip card required PIN verification, but the merchant processed it at a terminal without a chip reader. |
+| 10.3 — Other Fraud: Card-Present Environment | The cardholder disputed a transaction that was key-entered by staff, or processed at an unattended terminal without the cardholder's involvement. |
+| 10.4 — Other Fraud: Card-Absent Environment | The cardholder claimed that a card-not-present transaction was unauthorized. |
+| 10.5 — Visa Fraud Monitoring Program | The merchant is enrolled in Visa's fraud monitoring program, which permits the issuer to raise disputes. |
+| 11.1 — Card Recovery Bulletin | The transaction exceeded the merchant's floor limit, and no authorization was requested from the card network before completing the sale. |
+| 11.2 — Declined Authorization | The terminal received a decline or card-pickup response from the authorizing network, but the sale was completed regardless. |
+| 11.3 — No Authorization | The payment was processed without attempting to obtain an authorization approval. |
+| 12.1 — Late Presentment | The merchant submitted the transaction after the presentment window expired, by which point the account was no longer in good standing. |
+| 12.2 — Incorrect Transaction Code | A debit was submitted when a credit was required, or a credit was submitted in place of a reversal. |
+| 12.3 — Incorrect Currency | The currency at the terminal didn't match the currency transmitted to Visa during processing. |
+| 12.4 — Incorrect Account Number | The transaction was applied to the wrong card account number. |
+| 12.5 — Incorrect Amount | The amount debited from the cardholder differed from the amount they agreed to pay. |
+| 12.6 — Duplicate Processing / Paid By Other Means | The same transaction was submitted more than once in a batch settlement, or the customer paid using a separate payment method and was charged again. |
+| 12.7 — Invalid Data | The authorization request contained an error in a required field such as the transaction date, merchant category code, or country code. |
+| 13.1 — Merchandise/Services Not Received | The cardholder didn't receive the goods or services within the timeframe defined at the point of sale. |
+| 13.2 — Cancelled Recurring Transaction | A recurring charge was billed after the cardholder already requested cancellation of the subscription or agreement. |
+| 13.3 — Not As Described or Defective Merchandise/Services | The item or service delivered was materially different from what was advertised, or arrived damaged or non-functional. |
+| 13.4 — Counterfeit Merchandise | The goods received were not genuine, or the cardholder falsely asserted that authentic items were counterfeit. |
+| 13.5 — Misrepresentation | The merchant's product or service descriptions were misleading, inaccurate, or materially incomplete. |
+| 13.6 — Credit Not Processed | The merchant failed to apply an agreed credit, or the credit was issued too late to appear on the relevant billing statement. |
+| 13.7 — Cancelled Merchandise/Services | Goods were returned or a service was cancelled, but the cardholder's account wasn't credited. |
+| 13.8 — Original Credit Transaction Not Accepted | The cardholder declined to accept the original credit, or local regulations prevented the issuing bank from processing it. |
+| 13.9 — Non-Receipt of Cash or Load Transaction Value | The cardholder didn't receive the full cash amount from an ATM withdrawal, or received only a partial disbursement. |
+
+### Mastercard
+
+| Code | Description |
+|------|-------------|
+| 4807 — Warning Bulletin File | The card appeared on a warning bulletin at the time of the transaction, indicating it shouldn't have been accepted. |
+| 4808 — Authorization-Related Chargeback | The required authorization wasn't obtained before processing, or the transaction was completed after receiving a decline response. |
+| 4812 — Account Number Not on File | The card account number submitted didn't match any record held by the issuer. |
+| 4831 — Transaction Amount Differs | The amount charged to the cardholder didn't match what appeared on the transaction receipt. |
+| 4834 — Duplicate Processing | The same transaction was submitted and settled multiple times. |
+| 4837 — No Cardholder Authorization | The cardholder stated they didn't authorize the transaction and received no benefit from it. |
+| 4840 — Fraudulent Processing of Transactions | A transaction was processed multiple times under a single authorization, or a series of fraudulent charges were made with a single approval. |
+| 4842 — Late Presentment | The transaction wasn't submitted to the network within the required timeframe. |
+| 4846 — Correct Transaction Currency Code Not Provided | The cardholder was billed in a different currency than the one used at the time of purchase. |
+| 4850 — Installment Billing Dispute | A dispute was made over the terms or execution of an installment billing arrangement. |
+| 4853 — Cardholder Dispute: Defective/Not as Described | The goods or services received were defective, damaged, or materially different from how they were described. |
+| 4854 — Cardholder Dispute: Not Elsewhere Classified | The dispute doesn't fit any other defined category and wasn't resolved through direct negotiation. |
+| 4855 — Goods or Services Not Provided | The merchant didn't deliver the goods or services the cardholder purchased. |
+| 4859 — Services Not Rendered | The cardholder paid for a service that wasn't performed. |
+| 4860 — Credit Not Processed | The merchant agreed to issue a credit but didn't process it within the expected timeframe. |
+| 4863 — Cardholder Does Not Recognize: Potential Fraud | The cardholder can't identify the charge on their statement and suspects it may be fraudulent. |
+| 4870 — Chip Liability Shift | A genuine chip card was used at a non-chip-capable terminal and a fraudulent transaction resulted. |
+| 4871 — Chip/PIN Liability Shift | A chip-and-PIN card was processed at a terminal that didn't support chip-and-PIN authentication and fraud occurred. |
+| 4999 — Domestic Chargeback Dispute | A domestic transaction was disputed under local card network operating regulations. |
+
+### American Express
+
+| Code | Description |
+|------|-------------|
+| A01 — Charge Exceeds Authorization Amount | The final amount billed exceeded the amount that was originally authorised. |
+| A02 — No Valid Authorization | The transaction was processed without obtaining a valid authorization code. |
+| A08 — Authorization Approval Expired | The authorization obtained prior to settlement had already lapsed when the charge was submitted. |
+| C02 — Credit Not Processed | A credit was either not applied or was only partially posted to the cardholder's account. |
+| C04 — Goods/Services Returned or Refused | The cardholder returned or refused the goods or services, but no refund was issued. |
+| C05 — Goods/Services Cancelled | An order was cancelled in line with the merchant's stated policy but no refund was provided. |
+| C08 — Goods/Services Not Received | The cardholder didn't receive the ordered goods or services within the expected timeframe. |
+| C14 — Paid By Other Means | The cardholder paid for the transaction using a different payment method and was charged twice. |
+| C18 — No-Show or CARDeposit Cancelled | A reservation was cancelled within the policy period but a no-show or deposit fee was still charged. |
+| C28 — Cancelled Recurring Billing | A recurring charge was processed after the cardholder already cancelled the subscription or agreement. |
+| C31 — Goods/Services Not As Described | The item received didn't match what was shown or described at the time of purchase. |
+| C32 — Goods/Services Damaged or Defective | The goods arrived in a damaged condition or were defective upon delivery. |
+| F10 — Missing Imprint | No card imprint was captured at the point of sale despite being required for the transaction type. |
+| F14 — Missing Signature | The sales receipt lacks the cardholder's signature, which was required for the transaction. |
+| F24 — No Cardmember Authorization | The cardholder denied authorizing or benefiting from the transaction. |
+| F29 — Card Not Present | The cardholder disputed the transaction because the card wasn't physically present at the time of purchase. |
+| F30 — EMV Counterfeit | A counterfeit chip card was used to complete a fraudulent transaction. |
+| F31 — EMV Lost/Stolen/Non-Received | The card used in the transaction was reported lost, stolen, or was never received by the cardholder. |
+| M01 — Chargeback Authorization | The cardholder authorized the merchant to raise a chargeback on their behalf. |
+| M10 — Vehicle Rental: Capital Damages | The cardholder disputed capital damage charges applied by a vehicle rental company. |
+| M49 — Vehicle Rental: Theft or Loss of Use | The cardholder disputed fees for theft or loss-of-use levied by a vehicle rental company. |
+| P01 — Unassigned Card Number | The card number used didn't correspond to any account the issuer holds on record. |
+| P03 — Credit Processed as Charge | A credit or refund was submitted in error as a charge to the cardholder. |
+| P04 — Charge Processed as Credit | A purchase transaction was incorrectly posted to the account as a credit. |
+| P05 — Incorrect Charge Amount | The amount charged differed from the amount at the time of the transaction. |
+| P07 — Late Submission | The charge was submitted for settlement after the permitted submission window had closed. |
+| P08 — Duplicate Charge | The same transaction was submitted and posted more than once. |
+| P22 — Non-Matching Account Number | The account number used during authorization differed from the one recorded on the settled charge. |
+| P23 — Currency Discrepancy | The currency of the settled transaction didn't match what was specified during authorization. |
+| R03 — Insufficient Reply | The merchant's response to a previous dispute inquiry didn't contain enough information to resolve the issue. |
+| R13 — No Reply | The merchant didn't respond to a dispute inquiry within the required timeframe. |
+
+### Discover
+
+| Code | Description |
+|------|-------------|
+| AA — Does Not Recognize | The cardholder can't identify the transaction on their statement. |
+| AP — Recurring Payments | A recurring billing charge was processed after the cardholder cancelled the underlying subscription or agreement. |
+| AW — Altered Amount | The transaction amount was changed after the cardholder's initial approval. |
+| PM — Paid By Other Means | The purchase was settled using a different payment method, resulting in a duplicate charge on the Discover card. |
+| RG — Non-Receipt of Goods or Services | The cardholder didn't receive the goods or services they purchased. |
+| UA01 — Fraud: Card Present Transaction | The cardholder denied making a purchase that was processed as a card-present transaction. |
+| UA02 — Fraud: Card Not Present Transaction | The cardholder stated they didn't authorize an online or telephone transaction. |
+| UA05 — Fraud: Chip Counterfeit Transaction | A counterfeit chip card was used fraudulently at a chip-enabled terminal. |
+| UA06 — Fraud: Chip and PIN Transaction | A chip-and-PIN transaction was disputed as fraudulent by the cardholder. |
+| UA38 — Fraud: Fictitious Account | The account number used doesn't correspond to a genuine, active Discover card account. |
 
 ---
 

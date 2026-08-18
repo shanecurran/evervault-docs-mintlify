@@ -12,7 +12,7 @@ Evervault Functions are secure serverless functions that let you process encrypt
 
 ---
 
-## POST /v2/functions/:function_name/runs
+## POST /functions/:function_name/runs
 
 Invokes an Evervault Function by name. Pass your data payload in the request body — any encrypted values inside it are automatically decrypted before your function code runs.
 
@@ -66,7 +66,7 @@ Invokes an Evervault Function by name. Pass your data payload in the request bod
 <CodeGroup>
 
 ```bash Synchronous invocation
-curl https://api.evervault.com/v2/functions/process-payment/runs \
+curl https://api.evervault.com/functions/process-payment/runs \
   -X POST \
   -u "app_52345:ev_prod_abc123" \
   -H "Content-Type: application/json" \
@@ -80,7 +80,7 @@ curl https://api.evervault.com/v2/functions/process-payment/runs \
 ```
 
 ```bash Asynchronous invocation
-curl https://api.evervault.com/v2/functions/process-payment/runs \
+curl https://api.evervault.com/functions/process-payment/runs \
   -X POST \
   -u "app_52345:ev_prod_abc123" \
   -H "Content-Type: application/json" \

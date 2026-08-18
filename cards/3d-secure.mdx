@@ -1,7 +1,7 @@
 ---
-title: "3D Secure Authentication for Fraud Prevention"
+title: "3D Secure Authentication — Reduce Payment Fraud Risk"
 sidebarTitle: "3D Secure"
-description: "Add 3D Secure authentication to your payment flows with Evervault's built-in 3DS server to reduce fraud, shift liability, and comply with PSD2/SCA requirements."
+description: "Add 3D Secure to your payment flows with Evervault's 3DS server. Reduce fraud, shift chargeback liability, and meet PSD2/SCA requirements."
 ---
 
 3D Secure (3DS) is an online payment authentication protocol that adds an extra verification step between your customer and their card issuer before a transaction is authorised. When a cardholder initiates a purchase, 3DS challenges them to prove their identity — typically via a one-time passcode, biometric check, or static password — significantly reducing the risk of fraud and giving merchants a clear liability-shift mechanism for chargebacks.
@@ -318,7 +318,7 @@ https://3ds.evervault.com/?team=<TEAM>&app=<APP>&session=<SESSION_ID>&redirect=<
 
 Once authentication finishes, the browser redirects to your callback URL with `status` and `session` appended as query parameters. For example:
 
-```
+```text
 https://3ds-redirect.testmerchant.com/?status=success&session=tds_abc123
 ```
 
