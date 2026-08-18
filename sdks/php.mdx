@@ -1,0 +1,266 @@
+---
+title: "Evervault PHP SDK Reference"
+sidebarTitle: "PHP"
+description: "Install and use the Evervault PHP SDK for server-side encryption, decryption, and Function invocation in your PHP applications."
+---
+
+The Evervault PHP SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, issue client-side decrypt tokens, and route outbound cURL requests through Relay — all without exposing plaintext values to third-party services. Install via Composer, instantiate the `Evervault` class with your App ID and API key, and the SDK handles key management and cryptography for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+<Note>
+  The Evervault PHP SDK is open source. For the latest API additions, changelogs, and community contributions, visit the [GitHub repository](https://github.com/evervault/evervault-php).
+</Note>
+
+## Requirements
+
+The Evervault PHP SDK requires **PHP 7.1.0** or later and the following extensions:
+
+- `openssl`
+- `curl`
+- `json`
+- `mbstring`
+
+When you install via Composer these extensions are required automatically. If you install manually, verify they are available on your system.
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Install the Evervault PHP bindings using [Composer](https://getcomposer.org/).
+
+    ```bash
+    composer require evervault/evervault-php
+    ```
+
+    Then load the bindings via Composer's autoloader:
+
+    ```php
+    require_once 'vendor/autoload.php';
+    ```
+  </Step>
+
+  <Step title="Initialize the SDK">
+    Instantiate the `Evervault` class with your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```php
+    <?php
+    use \Evervault\Evervault;
+
+    $evervault = new Evervault('<APP_ID>', '<API_KEY>');
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `encrypt()` to produce an Evervault-encrypted string you can store or forward safely.
+
+    ```php
+    $encrypted = $evervault->encrypt('Hello, world!');
+    echo $encrypted; // ev:...
+    ```
+  </Step>
+</Steps>
+
+## Reference
+
+### `new Evervault(appId, apiKey)`
+
+The SDK constructor takes your App ID and API key and returns a configured client instance.
+
+```php
+<?php
+use \Evervault\Evervault;
+
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+```
+
+<ParamField path="appId" type="string" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="apiKey" type="string" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+---
+
+### `encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). Pass a string or array; the SDK returns the encrypted equivalent. Store the result in your database as normal — Evervault encrypted strings work across all Evervault products.
+
+```php
+<?php
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+
+$encrypted = $evervault->encrypt('Alice');
+echo $encrypted;
+```
+
+<ParamField path="data" type="string | array" required>
+  The data to encrypt.
+</ParamField>
+
+---
+
+### `decrypt(data)`
+
+Decrypts data previously encrypted with `encrypt()` or through [Relay](/relay). Your API key must have the `decrypt` permission to call this method.
+
+```php
+$decrypted = $evervault->decrypt($encrypted);
+```
+
+<ParamField path="data" type="string | array" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `createClientSideDecryptToken(payload, expiry?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```php
+<?php
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+$encrypted = $evervault->encrypt('Alice');
+$timeInFiveMinutes = time() + 5 * 60;
+
+$token = $evervault->createClientSideDecryptToken($encrypted, $timeInFiveMinutes);
+```
+
+<ParamField path="payload" type="string | array" required>
+  The encrypted data the token is scoped to. The token can only be used to decrypt this exact payload.
+</ParamField>
+
+<ParamField path="expiry" type="int">
+  Token expiry as a Unix timestamp in seconds. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+---
+
+### `run(functionName, payload)`
+
+Invokes an [Evervault Function](/functions) with a given payload and returns an associative array containing the run ID, status, and result.
+
+```php
+<?php
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+$encrypted = $evervault->encrypt('Alice');
+
+$result = $evervault->run(
+    'hello-function',
+    (object) [
+        'name' => 'Claude Shannon',
+        'ssn'  => 'ev:encrypted_string',
+    ]
+);
+```
+
+<ParamField path="functionName" type="string" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="payload" type="object" required>
+  The payload to pass to the Function. You can include Evervault-encrypted strings directly.
+</ParamField>
+
+A successful run returns an associative array in the following shape:
+
+```json
+{
+  "id": "func_run_09413338da56",
+  "status": "success",
+  "result": {
+    "message": "Hello from a Function! It seems you have 14 letters in your name",
+    "name": "ev:RFVC:TTLHY04oVJlBuvPx:A7MeNriTKFES0Djl9uKaPvHCAn9PjSfOHu7tswXFCHF9:jwYKE13o3iQlr6Dn/DRk80XpNOGb:$"
+  }
+}
+```
+
+---
+
+### `createRunToken(functionName, payload)`
+
+Creates a single-use, 5-minute token that a client-side application can use to invoke an Evervault Function without exposing your API key. When the payload is an empty object, the token is valid for any payload.
+
+```php
+<?php
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+
+$runToken = $evervault->createRunToken(
+    'hello-function',
+    (object) [
+        'name' => 'Claude Shannon',
+        'ssn'  => 'ev:encrypted_string',
+    ]
+);
+
+var_dump($runToken);
+```
+
+<ParamField path="functionName" type="string" required>
+  The name of the Function the Run Token will authorize.
+</ParamField>
+
+<ParamField path="payload" type="object" required>
+  The payload the token is scoped to. Pass an empty object to create a token that accepts any payload.
+</ParamField>
+
+The SDK returns a JSON object containing the token:
+
+```json
+{
+  "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsInZlciI6IjAuMCJ9..."
+}
+```
+
+Pass the token to your client-side application to authenticate the Function invocation:
+
+```javascript
+fetch("https://api.evervault.com/functions/[function-name]/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `RunToken [run-token]`,
+  },
+  body: JSON.stringify({
+    payload: { ssn: "encrypted_string" },
+  }),
+});
+```
+
+<Note>
+  The payload used when invoking the Function from the client must be identical to the payload used when creating the Run Token.
+</Note>
+
+---
+
+### `enableOutboundRelay(curlHandler)`
+
+Configures a specific cURL handle to proxy its request through [Relay](/relay). Set the destination URL on the handle before calling this method, and call it before `curl_exec()`.
+
+```php
+<?php
+$evervault = new Evervault('<APP_ID>', '<API_KEY>');
+
+$curlHandler = curl_init();
+curl_setopt($curlHandler, CURLOPT_URL, 'https://example.com');
+
+$evervault->enableOutboundRelay($curlHandler);
+
+$response = curl_exec($curlHandler);
+curl_close($curlHandler);
+```
+
+<ParamField path="curlHandler" type="CurlHandle" required>
+  The cURL handle to configure. Requests made using this handle to any Relay destination configured in the Evervault Dashboard will be proxied through Relay.
+</ParamField>

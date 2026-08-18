@@ -1,0 +1,295 @@
+---
+title: 3D Secure Sessions API Reference
+sidebarTitle: 3D Secure API
+description: Create and retrieve 3D Secure authentication sessions using the Evervault API to integrate 3DS into your payment flows.
+---
+
+The 3D Secure API lets you create and retrieve authentication sessions without interacting directly with the complex 3DS protocol. Evervault runs its own 3DS server, manages the fingerprinting device-data collection, and surfaces only the fields you need. Your backend creates a session, passes the session ID to your frontend SDK to display any issuer challenge, and then retrieves the resulting cryptogram and ECI value to forward to your payment gateway.
+
+<Note>
+  Acquirer details are not required in Sandbox mode, but you must [configure acquirer details](https://docs.evervault.com/cards/3d-secure#configuring-acquirer-details) before moving to production. All requests must include a valid `Authorization: Basic` header.
+</Note>
+
+---
+
+## POST /payments/3ds-sessions
+
+Creates a 3DS session. Pass the session ID to the client-side SDK to run the authentication flow in the cardholder's browser.
+
+### Request body
+
+<ParamField body="card" type="object | string" required>
+  The card to authenticate. Either an inline card object or the ID of a Card registered with the [Cards API](/api-reference/card-account-updater).
+
+  **Inline card object:**
+
+  - `number` (string, required) — the card number. Accepts plaintext or an Evervault encrypted value.
+  - `expiry.month` (string, required) — two-digit expiry month, e.g. `"05"`.
+  - `expiry.year` (string, required) — two-digit expiry year, e.g. `"29"`.
+</ParamField>
+
+<ParamField body="merchant" type="object | string" required>
+  The merchant details. Either an inline merchant object or the ID of a Merchant created with the Merchants API.
+
+  **Inline merchant object:**
+
+  - `name` (string, required) — the merchant name shown to the cardholder.
+  - `website` (string, required) — the merchant website URL.
+  - `categoryCode` (string, required) — the four-digit Merchant Category Code (MCC).
+  - `country` (string, required) — two-letter ISO 3166-1 country code, lowercase (e.g. `"ie"`).
+</ParamField>
+
+<ParamField body="payment" type="object">
+  The payment details for the authentication. Required for payment authentications.
+
+  - `type` (string, required) — `"one-off"`, `"recurring"`, or `"installment"`.
+  - `amount` (number) — the payment amount in the currency's minor unit (e.g. cents).
+  - `currency` (string) — three-letter ISO 4217 currency code, lowercase (e.g. `"eur"`).
+</ParamField>
+
+<ParamField body="acquirer" type="object | string">
+  The acquirer details to use. Either an inline acquirer object or the ID of an acquirer created with the Acquirers API. If omitted, Evervault uses the default acquirer for the card's network.
+</ParamField>
+
+<ParamField body="customer" type="object">
+  Optional customer details (name, email, phone, shipping address, billing address) that may improve frictionless approval rates.
+</ParamField>
+
+<ParamField body="challenge" type="object">
+  3DS challenge preferences.
+
+  - `preference` (string, required) — one of `"no-preference"`, `"challenge-requested"`, `"challenge-mandated"`, or `"no-challenge-requested"`.
+  - `reason` (string | null) — the reason for not requesting a challenge. Only relevant when `preference` is `"no-challenge-requested"`. Supported values: `"data-sharing"`, `"low-value"`, `"low-risk"`, `"secure-corporate-payment"`, `"authentication-already-performed"`.
+</ParamField>
+
+<ParamField body="initiator" type="object">
+  Controls whether this is a Customer-Initiated Transaction (CIT) or a Merchant-Initiated Transaction (3RI). For standard customer flows omit this field (defaults to CIT).
+
+  **Merchant-Initiated Transaction (3RI):**
+
+  - `type` (string) — set to `"merchant"`.
+  - `initialSession` (string) — the session ID (or `threeDSServerTransactionID`) from the original customer-initiated 3DS session. Required for 3RI flows.
+
+  When using 3RI you must also set `payment.type` to `"recurring"` or `"installment"`.
+</ParamField>
+
+<ParamField body="preferredVersions" type="string[]">
+  A prioritised list of 3DS versions. Evervault attempts them in order and falls back to the most optimal supported version if none match. Currently `"2.2.0"` is supported.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The unique session ID. Pass this to `evervault.ui.threeDSecure(sessionId)` in your frontend SDK.
+</ResponseField>
+
+<ResponseField name="card" type="object">
+  Summary of the card used in the session (`lastFour`, `expiry.month`, `expiry.year`).
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  The current status of the authentication:
+
+  - `"pending"` — session created, awaiting SDK completion.
+  - `"success"` — authentication succeeded.
+  - `"failure"` — authentication failed.
+</ResponseField>
+
+<ResponseField name="nextAction" type="object">
+  The action required to progress the session. If `type` is `"use-sdk"` you must mount the Evervault JavaScript SDK to continue.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the session was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="number">
+  Unix timestamp in milliseconds when the session was last updated.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/3ds-sessions \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "card": {
+      "number": "4242424242424242",
+      "expiry": {
+        "month": "05",
+        "year": "29"
+      }
+    },
+    "merchant": {
+      "name": "Ollivanders Wand Shop",
+      "website": "https://www.ollivanders.co.uk",
+      "categoryCode": "5945",
+      "country": "ie"
+    },
+    "payment": {
+      "type": "one-off",
+      "amount": 1000,
+      "currency": "eur"
+    }
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "tds_visa_5a9a7b0a574c",
+  "card": {
+    "lastFour": "4242",
+    "expiry": { "month": "05", "year": "29" }
+  },
+  "status": "pending",
+  "nextAction": { "type": "use-sdk" },
+  "createdAt": 1711633194688,
+  "updatedAt": 1711633194688
+}
+```
+
+---
+
+## GET /payments/3ds-sessions/:id
+
+Retrieves a 3DS session. Call this from your backend after the client-side SDK fires its `success` event to obtain the cryptogram and ECI value required by your payment gateway.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `tds_...` session ID returned when you created the session.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The session ID.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Final authentication status: `"success"` or `"failure"`.
+</ResponseField>
+
+<ResponseField name="cryptogram" type="string">
+  The 3DS cryptogram (also called Authentication Value). Forward this to your payment gateway alongside the ECI value. **Only present when `status` is `"success"`. Retained for one hour after authentication completes.**
+</ResponseField>
+
+<ResponseField name="eci" type="object">
+  The Electronic Commerce Indicator.
+
+  - `value` (string) — the raw ECI value (e.g. `"05"`).
+  - `descriptor` (string) — a human-readable label (e.g. `"fully-authenticated"`).
+  - `liabilityShift` (boolean) — `true` when liability has shifted to the issuer.
+</ResponseField>
+
+<ResponseField name="threeDSServer" type="object">
+  - `transactionIdentifier` (string) — the 3DS Server transaction ID. Some PSPs require this.
+</ResponseField>
+
+<ResponseField name="directoryServer" type="object">
+  - `transactionIdentifier` (string) — the Directory Server transaction ID.
+</ResponseField>
+
+<ResponseField name="accessControlServer" type="object">
+  - `transactionIdentifier` (string) — the Access Control Server transaction ID.
+</ResponseField>
+
+<ResponseField name="failure" type="object">
+  Present when `status` is `"failure"`. Contains the failure reason code and a description.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the session was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="number">
+  Unix timestamp in milliseconds when the session was last updated.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/3ds-sessions/tds_visa_5a9a7b0a574c \
+  -u "app_52345:ev_prod_abc123"
+```
+
+**Example response:**
+
+```json
+{
+  "id": "tds_visa_5a9a7b0a574c",
+  "status": "success",
+  "cryptogram": "MTIzNDU2Nzg5MDA5ODc2NTQzMjE=",
+  "eci": {
+    "value": "05",
+    "descriptor": "fully-authenticated",
+    "liabilityShift": true
+  },
+  "threeDSServer": {
+    "transactionIdentifier": "a1b2c3d4-1234-5678-abcd-ef0123456789"
+  },
+  "directoryServer": {
+    "transactionIdentifier": "b2c3d4e5-2345-6789-bcde-f01234567890"
+  },
+  "accessControlServer": {
+    "transactionIdentifier": "c3d4e5f6-3456-789a-cdef-012345678901"
+  },
+  "createdAt": 1711633194688,
+  "updatedAt": 1711633300000
+}
+```
+
+---
+
+## 3DS Requestor-Initiated (3RI) transactions
+
+3RI transactions let you run a 3DS authentication for a merchant-initiated charge (subscription, instalment, etc.) without the cardholder being present. Because no challenge can be shown, the flow is always frictionless — the session succeeds or fails automatically.
+
+To create a 3RI session, set `initiator.type` to `"merchant"`, provide the `initialSession` from a previous customer-initiated authentication, and set `payment.type` to `"recurring"` or `"installment"`:
+
+```bash
+curl https://api.evervault.com/payments/3ds-sessions \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "card": {
+      "number": "4242424242424242",
+      "expiry": { "month": "05", "year": "29" }
+    },
+    "merchant": {
+      "name": "Ollivanders Wand Shop",
+      "website": "https://www.ollivanders.co.uk",
+      "categoryCode": "5945",
+      "country": "ie"
+    },
+    "payment": {
+      "type": "recurring",
+      "amount": 999,
+      "currency": "eur"
+    },
+    "initiator": {
+      "type": "merchant",
+      "initialSession": "tds_visa_5a9a7b0a574c"
+    }
+  }'
+```
+
+<Tip>
+  Store the session ID from each customer-initiated authentication in your database so you can reference it in future 3RI requests for the same cardholder.
+</Tip>
+
+---
+
+## Webhook events for 3D Secure
+
+| Event | Triggered when |
+| ----- | -------------- |
+| `payments.3ds-session.success` | A 3DS session completes with a successful authentication. |
+| `payments.3ds-session.failure` | A 3DS session fails authentication. |
+
+See [Webhooks API](/api-reference/webhooks) for instructions on registering endpoints.

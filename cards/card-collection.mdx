@@ -1,0 +1,324 @@
+---
+title: "Card Collection — Securely Collect Encrypted Card Data"
+sidebarTitle: "Card Collection"
+description: "Collect and encrypt cardholder data in your browser using Evervault's secure hosted iframe, keeping your environment out of PCI DSS scope."
+---
+
+Evervault's Card component lets you collect payment card details directly in your frontend without your servers ever touching plaintext cardholder data. Because the component runs inside a secure iframe hosted by Evervault, you stay out of [PCI DSS](https://www.pcisecuritystandards.org/standards/pci-dss/) scope — your application only ever sees encrypted values. Once you have encrypted card data, you store it safely in your database and forward it to any downstream payment processor using [Relay](/relay).
+
+## The Card component
+
+The Card component is a secure iframe, hosted by Evervault, that you embed in your product to collect card data. When a customer types their card number, expiry, and CVC, the component encrypts each field within the iframe before returning the values to your application code. You receive Evervault-encrypted strings that you can store, transmit, and later decrypt through Relay — without ever handling plaintext card data yourself.
+
+## Get started
+
+<Steps>
+
+### Install the Evervault SDK
+
+The JavaScript SDK is served directly from the Evervault CDN. Add the following script tag to the `<head>` of your HTML file. The SDK must be loaded from the CDN — you cannot bundle or self-host it.
+
+<CodeGroup>
+
+```html CDN
+<script src="https://js.evervault.com/v2"></script>
+```
+
+```bash npm
+npm install @evervault/js
+```
+
+</CodeGroup>
+
+After loading the SDK, initialize it with your **Team ID** and **App ID**. Find both values in the [Evervault Dashboard](https://app.evervault.com).
+
+<CodeGroup>
+
+```javascript CDN
+const evervault = new Evervault("<TEAM_ID>", "<APP_ID>");
+```
+
+```javascript npm
+import { loadEvervault } from "@evervault/js";
+
+const evervault = loadEvervault("<TEAM_ID>", "<APP_ID>");
+```
+
+</CodeGroup>
+
+<Tip>
+  The `@evervault/js` npm package is a lightweight wrapper that handles loading
+  the SDK from the CDN and ships TypeScript type definitions.
+</Tip>
+
+### Create and mount the Card component
+
+Initialize the Card component and mount it onto a DOM element. Pass a theme to control the visual appearance — use one of the prebuilt themes or supply your own.
+
+```javascript
+const card = evervault.ui.card({
+  theme: evervault.ui.themes.clean(),
+});
+
+card.mount("#card-details");
+```
+
+See [Customization](#customization) below for the full list of theming options.
+
+### Submit encrypted card data to your API
+
+Access the encrypted card values from `card.values` or by subscribing to the `change` event with `card.on`. Inside your submit handler, pass the encrypted values to your backend as you would any other form data.
+
+```javascript
+function handleSubmit() {
+  fetch("my-api.com/checkout", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      number: card.values.card.number,
+      expiry: card.values.card.expiry,
+      cvc: card.values.card.cvc,
+    }),
+  });
+}
+```
+
+Your backend now holds Evervault-encrypted card data that is safe to store and log.
+
+</Steps>
+
+## Forwarding encrypted card data
+
+After you have the encrypted card data you need to pass it on to a payment processor (Stripe, Adyen, etc.). Use [Relay](/relay) to decrypt the data automatically as the request leaves your infrastructure, so the payment processor receives plaintext card data without your servers ever seeing it.
+
+Relay is a network proxy you configure with decrypt rules. When your backend sends a request through a Relay URL, Relay detects and decrypts any Evervault-encrypted fields in the body before forwarding the request to the destination.
+
+<Steps>
+
+### Create a Relay
+
+Navigate to the **Relays** tab in the [Evervault Dashboard](https://app.evervault.com), click **Create Relay**, and enter your payment processor's API endpoint as the destination. For a quick test you can use [PutsReq](https://putsreq.com) as a temporary destination.
+
+### Configure the Relay's decrypt route
+
+Relays are transparent proxies by default and perform no decryption until you configure routes. Click **Add Route** and enter `/**` in the path field to match all requests sent through this Relay.
+
+Next, select **Add Request Action → Decrypt → JSON** and enter `$..*` as the field selector. This tells Relay to find and decrypt every Evervault-encrypted JSON field in the request body.
+
+You can learn more about field selection in the [Relay documentation](/relay#selecting-fields).
+
+### Integrate the Relay in your backend
+
+Replace direct calls to your payment processor with calls to the Relay URL. Relay authenticates each request using the `X-Evervault-App-Id` and `X-Evervault-Api-Key` headers.
+
+```javascript
+// Replace with your Relay URL from the Dashboard
+const relayURL = "<RELAY_URL>";
+
+// POST /checkout
+router.post("/checkout", async (req, res) => {
+  try {
+    const response = await fetch(relayURL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Evervault-App-Id": "<APP_ID>",
+        "X-Evervault-Api-Key": "<API_KEY>",
+      },
+      body: JSON.stringify({
+        number: req.body.number,
+        expiry: req.body.expiry,
+        cvc: req.body.cvc,
+      }),
+    });
+
+    const data = await response.json();
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+```
+
+<Note>
+  Enable [Relay authentication](/relay#authentication) in production to prevent
+  unauthenticated requests from reaching your Relay.
+</Note>
+
+</Steps>
+
+## Customization
+
+The Card component ships with no default styling so it fits naturally into any design. Choose one of the prebuilt themes to get started quickly, or build a fully custom theme.
+
+### Prebuilt themes
+
+The SDK includes three themes: `clean`, `minimal`, and `material`.
+
+```javascript
+evervault.ui.card({
+  theme: evervault.ui.themes.clean(),
+});
+```
+
+Swap `clean` for `minimal` or `material` to try the other options.
+
+### Custom themes
+
+A theme is a plain JavaScript object with a `styles` property. The `styles` property uses a CSS-as-JS format — property names are camelCase equivalents of CSS properties, and values are strings or numbers. These rules compile to CSS and inject directly into the iframe.
+
+```javascript
+const theme = {
+  styles: {
+    ":root": {
+      "color-scheme": "light",
+    },
+    label: {
+      fontSize: 11,
+      fontWeight: 500,
+      textTransform: "uppercase",
+    },
+    ".error": {
+      color: "red",
+      fontSize: 12,
+      marginTop: 5,
+    },
+    ".field input": {
+      marginTop: 5,
+      padding: "8px 12px",
+      border: "2px solid #dddddd",
+    },
+    ".field:focus-within input": {
+      borderColor: "#6633ee",
+    },
+  },
+};
+```
+
+You can also extend any prebuilt theme by passing a partial theme object as an argument:
+
+```javascript
+evervault.ui.themes.clean({
+  styles: {
+    label: {
+      color: "#6633ee",
+    },
+  },
+});
+```
+
+### Element attributes
+
+Although you cannot modify the HTML inside the iframe, Evervault adds `ev-` prefixed attributes to key elements to give your CSS rules stable targeting points.
+
+**Fieldset attributes** — applied to the `<fieldset>` that wraps the whole component:
+
+| Attribute | Values | Description |
+|-----------|--------|-------------|
+| `ev-component` | `Card` | The name of the component |
+| `ev-valid` | `true \| false` | Whether all fields in the component are valid |
+
+**Field attributes** — applied to each `.field` wrapper `<div>`:
+
+| Attribute | Values | Description |
+|-----------|--------|-------------|
+| `ev-name` | `name \| number \| expiry \| cvc` | The name of the individual field |
+| `ev-valid` | `true \| false` | Whether the field's value is valid |
+| `ev-has-value` | `true \| false` | Whether the input has a value |
+
+See the [Evervault themes source](https://github.com/evervault/evervault-js/tree/master/packages/themes) for real-world examples of how these attributes are used.
+
+### Custom fonts
+
+Load additional fonts from Google Fonts by providing a `fonts` array in your theme definition. Only Google Fonts URLs are currently supported.
+
+```javascript
+const theme = {
+  fonts: ["https://fonts.googleapis.com/css2?family=Comic+Neue"],
+  styles: {
+    input: {
+      fontFamily: "'Comic Neue'",
+    },
+  },
+};
+```
+
+### Responsive styling
+
+Media queries written directly inside the `styles` object are matched against the iframe document, not the parent page, which can produce unexpected breakpoints. Use the `media` utility instead — it matches breakpoints against the parent document.
+
+Define your theme as a function that receives a `utilities` argument, then spread the result of `utilities.media(...)` into your styles:
+
+```javascript
+const theme = (utilities) => {
+  return {
+    styles: {
+      label: {
+        fontSize: 16,
+      },
+      ...utilities.media("(max-width: 400px)", {
+        label: {
+          fontSize: 20,
+        },
+      }),
+    },
+  };
+};
+```
+
+### Custom card brands
+
+By default the Card component recognises a fixed set of card networks. Extend it with proprietary or co-branded networks using `evervault.brands.create`, then pass the created brand to the `customBrands` option.
+
+```javascript
+const acmeBrand = evervault.brands.create("acme-card", {
+  numberValidationRules: {
+    ranges: [[88000, 88999]],
+    lengths: [16],
+  },
+  securityCodeValidationRules: {
+    lengths: [3],
+  },
+  iconSrc: "https://your-cdn.com/acme-icon.svg",
+});
+
+const card = evervault.ui.card({
+  customBrands: [acmeBrand],
+});
+
+card.on("change", (data) => {
+  // "acme-card" appears in data.card.localBrands when a matching number is entered
+  console.log(data.card.localBrands);
+});
+```
+
+The `ranges` argument accepts a BIN prefix (for example `9900`) or an inclusive range of BIN prefixes (for example `[88000, 88999]`). Custom brands are always accepted by the Card component even when `acceptedBrands` restricts standard networks.
+
+## Other collection methods
+
+<Note>
+  For most use cases, the Card component is the recommended collection method.
+  Alternative approaches may increase your PCI DSS scope if they expose your
+  environment to plaintext card data.
+</Note>
+
+If the Card component doesn't fit your use case, you have two alternatives:
+
+- **Server-to-server encryption via Relay** — create a Relay that encrypts inbound requests to your server. The external sender posts to your Relay URL, which encrypts the card fields and forwards the request to your server. Your server only ever receives encrypted values.
+- **Client-side encryption with the SDK** — use the `encrypt` method available on every Evervault SDK to encrypt individual values before they leave the browser or mobile client.
+
+Both methods keep card data encrypted, but the compliance impact depends on your specific implementation. Review your setup with a QSA if you're unsure.
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="3D Secure" icon="shield-check" href="/cards/3d-secure">
+    Add 3D Secure authentication to reduce fraud and shift chargeback liability.
+  </Card>
+  <Card title="Network Tokens" icon="credit-card" href="/cards/network-tokens">
+    Replace card PANs with Visa and Mastercard network tokens to improve
+    authorization rates.
+  </Card>
+</CardGroup>

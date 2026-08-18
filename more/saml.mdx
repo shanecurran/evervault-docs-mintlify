@@ -1,0 +1,100 @@
+---
+title: "Configure SAML Single Sign-On for Your Team"
+sidebarTitle: "SAML"
+description: "Teams on custom plans can configure SAML SSO to let team members sign in through your organization's identity provider, including Okta and Google."
+---
+
+SAML SSO lets your team members sign into Evervault using your organization's identity provider (IdP), rather than managing separate Evervault credentials. Once configured, users authenticate through your IdP—Okta, Google Workspace, or any SAML 2.0-compatible provider—and are granted access to the Evervault Dashboard automatically.
+
+<Note>
+  SAML is only available on custom plans. [Contact support](mailto:support@evervault.com) to enable SAML for your team before beginning setup.
+</Note>
+
+## Default Role for SSO Users
+
+Users who sign in through a SAML connection are granted **Viewer** membership by default. To elevate a user's permissions after they sign in, a team admin must update their role from the **Team Settings** page in the Evervault Dashboard.
+
+## Prerequisites
+
+Before you begin:
+
+- Your Evervault account must be on a **custom plan** with SAML enabled.
+- The person configuring SAML in the Evervault Dashboard must be a **team admin**.
+- You must have admin access to your identity provider to complete the setup on the IdP side.
+- By default, the email domain of the admin configuring SAML is allowlisted as a discovery realm. To add additional domains, contact [Evervault support](mailto:support@evervault.com).
+
+## Setup
+
+<Steps>
+
+### Open the SAML settings page
+
+Navigate to **Team Settings → Security** in the Evervault Dashboard.
+
+### Start the SAML configuration
+
+Click the **Configure** button next to **Single sign-on (SAML)** to begin.
+
+### Complete the IdP-specific setup
+
+Follow the instructions for your identity provider below.
+
+</Steps>
+
+## Identity Provider Setup
+
+<Tabs>
+  <Tab title="Okta">
+
+    <Steps>
+
+    ### Create the SAML connection in Okta
+
+    Use the SAML connection details shown in the Evervault Dashboard to create a new SAML app integration in Okta.
+
+    ### Map the email attribute
+
+    Evervault requires your IdP to map the account's email address into an app attribute named `email`. In Okta:
+
+    1. Go to **Sign On** → **SAML Attributes** → **Profile attribute statements**.
+    2. Add an attribute with the name `email` and the value `user.email`.
+
+    ### Enter the Okta details in Evervault
+
+    Return to the **Security** page in the Evervault Dashboard. Input:
+    - The Okta-generated **sign-in URL**
+    - The **x509 certificate** (`.PEM` or `.CER` format)
+
+    If you want to support sign-out, enable it and provide the Okta-generated **sign-out URL** as well.
+
+    </Steps>
+
+  </Tab>
+  <Tab title="Google">
+
+    <Steps>
+
+    ### Enter your SAML details in Evervault
+
+    In the Evervault Dashboard, input your SAML **sign-in URL** and upload your IdP's **x509 certificate** (`.PEM` or `.CER` format). Optionally enable sign-out and provide the sign-out URL.
+
+    ### Create the SAML connection
+
+    Click **Create SAML Connection**. After the connection is successfully created, a **Configured** badge appears next to the SAML settings.
+
+    ### View your connection metadata
+
+    Click the **Settings** button to view your connection's metadata. You'll need these values to finish configuration in Google.
+
+    ### Map the email attribute in Google
+
+    Evervault requires a single SAML attribute mapping. In your Google SAML app configuration, set the mapping of **Primary email** to the app attribute `email`.
+
+    </Steps>
+
+  </Tab>
+</Tabs>
+
+## IdP-Initiated Sign-In
+
+IdP-initiated sign-in is **disabled by default**. Users must start the SAML authentication flow from the Evervault Dashboard login page. If your organization requires IdP-initiated sign-in, [contact the Evervault support team](mailto:support@evervault.com) to enable it.

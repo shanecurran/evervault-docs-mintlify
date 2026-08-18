@@ -1,0 +1,258 @@
+---
+title: "Evervault Go SDK Reference"
+sidebarTitle: "Go"
+description: "Install and use the Evervault Go SDK for server-side encryption, decryption, Function invocation, and Enclave attestation in your Go backend."
+---
+
+The Evervault Go SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, issue client-side decrypt tokens, and make attested TLS connections to Evervault Enclaves — all without shipping plaintext values to third-party services. Fetch the module, call `evervault.MakeClient()` with your App ID and API key, and the client handles key management and cryptography for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+The full Go reference is also available on [pkg.go.dev](https://pkg.go.dev/github.com/evervault/evervault-go) and the source on [GitHub](https://github.com/evervault/evervault-go).
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Fetch the module using `go get`.
+
+    ```bash
+    go get github.com/evervault/evervault-go
+    ```
+  </Step>
+
+  <Step title="Initialize the client">
+    Import the package and create a client using your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```go
+    import "github.com/evervault/evervault-go"
+
+    evClient, err := evervault.MakeClient("<APP_ID>", "<API_KEY>")
+    if err != nil {
+        log.Fatal(err)
+    }
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `Encrypt()` to produce an Evervault-encrypted string you can store or forward safely.
+
+    ```go
+    encrypted := evClient.Encrypt("Hello, world!")
+    fmt.Println(encrypted) // ev:...
+    ```
+  </Step>
+</Steps>
+
+## Connecting to an Enclave
+
+The Go SDK provides two ways to establish an attested connection to an Evervault Enclave. Both return an HTTP client that verifies the attestation document on every request.
+
+### Static PCRs with `EnclaveClient`
+
+Pass a slice of `PCRs` structs with known values. The client checks that the Enclave's attestation document matches those values exactly on each request.
+
+```go
+enclaveURL := "my-enclave.<APP_UUID>.enclave.evervault.com"
+expectedPCRs := evervault.PCRs{PCR8: "..."}
+
+enclaveClient, err := evClient.EnclaveClient(
+    enclaveURL,
+    []evervault.PCRs{expectedPCRs},
+)
+if err != nil {
+    log.Fatal(err)
+}
+
+payload, err := json.Marshal(fmt.Sprintf(`{"encrypted": "%s"}`, encrypted))
+if err != nil {
+    log.Fatal(err)
+}
+
+req, _ := http.NewRequest(
+    http.MethodPost,
+    fmt.Sprintf("https://%s/", enclaveURL),
+    bytes.NewBuffer(payload),
+)
+req.Close = true
+req.Header.Set("API-KEY", "<API_KEY>")
+req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+
+resp, err := enclaveClient.Do(req)
+```
+
+### Dynamic PCRs with `EnclaveClientWithProvider`
+
+Supply a callback function that fetches the current PCRs from a trusted source. The client calls this function before each attestation, so your application stays in sync automatically when the Enclave is redeployed — no client redeploy required.
+
+```go
+import (
+    "github.com/evervault/evervault-go"
+    "github.com/evervault/evervault-go/attestation"
+)
+
+evClient, err := evervault.MakeClient("<APP_ID>", "<API_KEY>")
+if err != nil {
+    log.Fatal(err)
+}
+
+enclaveURL := "my-enclave.<APP_UUID>.enclave.evervault.com"
+
+func GetPCRsFromApi() ([]attestation.PCRs, error) {
+    // Load PCRs from your API, CDN, or another trusted source
+    return pcrs, nil
+}
+
+enclaveClient, err := evClient.EnclaveClientWithProvider(enclaveURL, GetPCRsFromApi)
+if err != nil {
+    log.Fatal(err)
+}
+
+payload, err := json.Marshal(fmt.Sprintf(`{"encrypted": "%s"}`, encrypted))
+if err != nil {
+    log.Fatal(err)
+}
+
+req, _ := http.NewRequest(
+    http.MethodPost,
+    fmt.Sprintf("https://%s/", enclaveURL),
+    bytes.NewBuffer(payload),
+)
+req.Close = true
+req.Header.Set("API-KEY", "<API_KEY>")
+req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+
+resp, err := enclaveClient.Do(req)
+```
+
+<Tip>
+  Prefer `EnclaveClientWithProvider` in production. Static PCRs will become stale after an Enclave redeployment, breaking attestation until you update and redeploy your client.
+</Tip>
+
+## Reference
+
+### `evervault.MakeClient(appId, apiKey)`
+
+Creates and returns an Evervault client. All subsequent SDK calls are made through the returned `evClient`.
+
+```go
+import "github.com/evervault/evervault-go"
+
+evClient, err := evervault.MakeClient("<APP_ID>", "<API_KEY>")
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+<ParamField path="appId" type="string" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="apiKey" type="string" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+---
+
+### `Encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). The encrypted value can be stored in your database as normal and used across all Evervault products.
+
+```go
+encrypted := evClient.Encrypt("Hello, world!")
+```
+
+<ParamField path="data" type="any" required>
+  The data to encrypt. Accepts any Go value.
+</ParamField>
+
+---
+
+### `Decrypt(data)`
+
+Decrypts data previously encrypted with `Encrypt()` or through [Relay](/relay). Your API key must have the `decrypt` permission to call this method.
+
+```go
+encrypted := evClient.Encrypt("Hello, world!")
+
+dataToDecrypt := make(map[string]any)
+dataToDecrypt["encryptedData"] = encrypted
+
+decrypted := evClient.Decrypt(dataToDecrypt)
+```
+
+<ParamField path="data" type="any" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `CreateClientSideDecryptToken(payload, expiry?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```go
+token := evClient.CreateClientSideDecryptToken(encryptedData)
+```
+
+<ParamField path="payload" type="string" required>
+  The encrypted data the token is scoped to. The token can only be used to decrypt this exact payload.
+</ParamField>
+
+<ParamField path="expiry" type="time.Time">
+  The `time.Time` at which the token expires. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+---
+
+### `RunFunction(functionName, payload)`
+
+Invokes an [Evervault Function](/functions) with a given payload and returns the result.
+
+```go
+result := evClient.RunFunction(functionName, payload)
+```
+
+<ParamField path="functionName" type="string" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="payload" type="map[string]any" required>
+  The payload containing encrypted data to pass to the Function.
+</ParamField>
+
+---
+
+### `EnclaveClient(enclaveURL, pcrs)`
+
+Returns an `*http.Client` configured to attest all connections to the given Enclave URL against the provided slice of PCR structs.
+
+<ParamField path="enclaveURL" type="string" required>
+  The hostname of your Enclave, in the form `<enclave-name>.<app-uuid>.enclave.evervault.com`.
+</ParamField>
+
+<ParamField path="pcrs" type="[]evervault.PCRs" required>
+  A slice of `PCRs` structs containing the expected PCR values. Supply multiple structs to support PCR rollover across deployments.
+</ParamField>
+
+---
+
+### `EnclaveClientWithProvider(enclaveURL, provider)`
+
+Returns an `*http.Client` configured to attest all connections to the given Enclave URL, fetching the current PCRs from a callback before each attestation.
+
+<ParamField path="enclaveURL" type="string" required>
+  The hostname of your Enclave, in the form `<enclave-name>.<app-uuid>.enclave.evervault.com`.
+</ParamField>
+
+<ParamField path="provider" type="func() ([]attestation.PCRs, error)" required>
+  A callback function that returns the current set of valid PCRs for the Enclave. Called before each attestation attempt.
+</ParamField>

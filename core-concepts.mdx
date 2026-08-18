@@ -1,0 +1,147 @@
+---
+title: "Core Concepts — How Evervault Fits Into Your Stack"
+sidebarTitle: "Core Concepts"
+description: "Learn how Evervault's dual-custody encryption model works, how data flows through the platform, and how to structure your integration."
+---
+
+Evervault is a developer-first platform for orchestrating secure data flows. You can collect, store, process, and forward sensitive information — including payment card data — without increasing your compliance scope. It's designed to slot into your existing stack with minimal friction, so your team can ship secure integrations in hours, not weeks.
+
+## Dual-Custody Encryption Model
+
+Evervault doesn't rely on a traditional token vault. Instead it uses a **dual-custody encryption model**: you store encrypted ciphertext in your own infrastructure, and Evervault manages the encryption keys. Neither side alone can access the plaintext data — an attacker would need to breach both your systems and Evervault simultaneously.
+
+This architecture has two concrete advantages over a classic token vault:
+
+<CardGroup cols={2}>
+  <Card title="Faster" icon="bolt">
+    There are no database lookups on Evervault's side. Encryption and decryption happen at the edges of your data flow, giving you lower latency and higher throughput at scale.
+  </Card>
+  <Card title="More Secure" icon="shield-halved">
+    Even if one side is compromised, the data stays safe. The split-custody design eliminates the single-point-of-failure that token vaults introduce.
+  </Card>
+</CardGroup>
+
+Sensitive data is collected through Evervault products and instantly returned in encrypted format, ready to store or pass to downstream systems. You never handle raw encryption keys, and the data is never stored inside Evervault's infrastructure.
+
+## Processing and Forwarding Data
+
+Once your data is encrypted and at rest in your own storage, you need a way to process and share it securely. Evervault's two core runtime products handle that:
+
+<CardGroup cols={2}>
+  <Card title="Relay" icon="network-wired" href="/relay">
+    A configurable network proxy that encrypts or decrypts data in transit — between your app and your own APIs, or any third-party API. No code changes required on the upstream service.
+  </Card>
+  <Card title="Functions" icon="code" href="/functions">
+    Secure, serverless compute environments that decrypt encrypted data at runtime, letting you process sensitive values without ever exposing them in your own infrastructure.
+  </Card>
+</CardGroup>
+
+Together, Relay and Functions cover the three most common data-movement patterns:
+
+- Sending decrypted data to a third-party service (e.g. a payment processor or fraud tool)
+- Encrypting incoming data from a third party before it touches your storage
+- Fetching and decrypting sensitive data from your own backend, in transit
+
+## Evervault for Payments
+
+Evervault gives you end-to-end tooling for card data self-orchestration without taking on PCI scope. You can design smart routing logic, run multi-PSP setups, and build anti-fraud workflows — all while keeping card data encrypted across your stack.
+
+<CardGroup cols={2}>
+  <Card title="Card Collection" icon="credit-card" href="/cards/card-collection">
+    Safely collect and encrypt cardholder data at the point of entry with a PCI-compliant UI component.
+  </Card>
+  <Card title="3D Secure" icon="lock" href="/cards/3d-secure">
+    Reduce fraud and improve conversions by adding 3D Secure authentication to your payment flows.
+  </Card>
+  <Card title="Network Tokens" icon="circle-nodes" href="/cards/network-tokens">
+    Modernize payment flows by using network tokens instead of raw card numbers.
+  </Card>
+  <Card title="Card Account Updater" icon="rotate" href="/cards/card-account-updater">
+    Automatically update card details without requiring user interaction.
+  </Card>
+  <Card title="BIN Lookup" icon="magnifying-glass" href="/cards/insights">
+    Retrieve metadata for card numbers and BIN ranges in real time.
+  </Card>
+  <Card title="Card Reveal" icon="eye" href="/cards/reveal">
+    Safely display encrypted card numbers as plaintext to your customers when needed.
+  </Card>
+  <Card title="Apple Pay" icon="apple" href="/cards/apple-pay">
+    Add mobile payments to your flows with Apple Pay.
+  </Card>
+  <Card title="Google Pay" icon="google" href="/cards/google-pay">
+    Add mobile payments to your flows with Google Pay.
+  </Card>
+</CardGroup>
+
+Evervault holds Level 1 Service Provider PCI-DSS status. Its architecture lets you handle card data workflows without bringing your own systems into PCI scope.
+
+## Teams, Apps, and Sandboxes
+
+Evervault accounts are organized into **teams** — the top-level container for everything you build. Within a team you create and manage **apps**, each with its own configuration, API keys, and data flows. Every app is designated as either **Production** or **Sandbox**.
+
+**Sandbox apps** are purpose-built for testing and pre-production validation. They mirror production behavior exactly — including all Platform features like simulated card updates, webhook event triggers, and custom policy testing — without any risk to real data.
+
+<Note>
+  Sandbox and production apps are completely isolated. Data encrypted in a sandbox app can only be decrypted with that same app's key — it cannot cross into a production app, and vice versa. Make sure any API objects or data you need in production are created using your production app's UUID and key.
+</Note>
+
+If you need live card scheme responses, ACS server responses, or real webhook payloads during testing, contact [support@evervault.com](mailto:support@evervault.com) to arrange a production proof-of-concept (POC) environment.
+
+## Available SDKs
+
+Integrate with Evervault using client SDKs, server SDKs, the REST API, or the CLI.
+
+**Client-Side**
+
+<CardGroup cols={3}>
+  <Card title="JavaScript" icon="js" href="/sdks/javascript">
+    Encrypt data and collect sensitive data in the browser.
+  </Card>
+  <Card title="React" icon="react" href="/sdks/react">
+    Integrate Evervault with your React applications.
+  </Card>
+  <Card title="iOS" icon="apple" href="/sdks/ios">
+    Integrate Evervault with your iOS applications.
+  </Card>
+  <Card title="Android" icon="android" href="/sdks/android">
+    Integrate Evervault with your Android applications.
+  </Card>
+  <Card title="React Native" icon="mobile" href="/sdks/react-native">
+    Integrate Evervault with your React Native applications.
+  </Card>
+  <Card title="CLI" icon="terminal" href="/sdks/cli">
+    Configure your Evervault integration from the terminal.
+  </Card>
+</CardGroup>
+
+**Server-Side**
+
+<CardGroup cols={3}>
+  <Card title="Node.js" icon="node-js" href="/sdks/node">
+    Integrate Evervault with your Node.js applications.
+  </Card>
+  <Card title="Python" icon="python" href="/sdks/python">
+    Integrate Evervault with your Python applications.
+  </Card>
+  <Card title="Ruby" icon="gem" href="/sdks/ruby">
+    Integrate Evervault with your Ruby applications.
+  </Card>
+  <Card title="Java" icon="java" href="/sdks/java">
+    Integrate Evervault with your Java applications.
+  </Card>
+  <Card title="PHP" icon="php" href="/sdks/php">
+    Integrate Evervault with your PHP applications.
+  </Card>
+  <Card title="Go" icon="golang" href="/sdks/go">
+    Integrate Evervault with your Go applications.
+  </Card>
+</CardGroup>
+
+## Before Going Live
+
+Review the [go-live checklist](https://evervault.com/launch) on the Evervault website before switching to production. A few things are especially important to keep in mind:
+
+- Data collected or created in a sandbox app cannot be used by a production app.
+- Any data or API objects you need in production must be created with your production app's UUID and key.
+- Data encrypted in a sandbox app cannot be decrypted with a production app key (and vice versa).
+- If any feature flags were enabled for you during integration, [contact support](mailto:support@evervault.com) to confirm they are also enabled for production.

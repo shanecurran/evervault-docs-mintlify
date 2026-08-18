@@ -1,0 +1,241 @@
+---
+title: "Evervault Java SDK Reference"
+sidebarTitle: "Java"
+description: "Install and use the Evervault Java SDK for server-side encryption, decryption, and Function invocation in your Java applications."
+---
+
+The Evervault Java SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, and issue client-side decrypt tokens — all without exposing plaintext values to third-party services. Add the dependency to your build file, instantiate the `Evervault` client with your App ID and API key, and the SDK handles key management and cryptography for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+<Note>
+  The Evervault Java SDK is open source. For the latest API additions, changelogs, and community contributions, visit the [GitHub repository](https://github.com/evervault/evervault-java).
+</Note>
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Add the Evervault dependency to your project using Gradle or Maven.
+
+    <CodeGroup>
+      ```groovy Gradle
+      implementation 'com.evervault:lib:4.2.0'
+      ```
+
+      ```xml Maven
+      <dependency>
+        <groupId>com.evervault</groupId>
+        <artifactId>lib</artifactId>
+        <version>4.2.0</version>
+      </dependency>
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Initialize the SDK">
+    Import and instantiate the `Evervault` class with your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```java
+    import com.evervault.Evervault;
+
+    Evervault evervault = new Evervault("<APP_ID>", "<API_KEY>");
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `encrypt()` to produce an Evervault-encrypted string you can store or forward safely.
+
+    ```java
+    String encrypted = (String) evervault.encrypt("Hello, world!");
+    System.out.println(encrypted); // ev:...
+    ```
+  </Step>
+</Steps>
+
+## Reference
+
+### `new Evervault(appId, apiKey)`
+
+The SDK constructor takes your App ID and API key and returns a configured client instance.
+
+```java
+import com.evervault.Evervault;
+
+var evervault = new Evervault("<APP_ID>", "<API_KEY>");
+```
+
+<ParamField path="app_id" type="String" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="api_key" type="String" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+---
+
+### `encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). Pass any supported value and `encrypt()` returns an encrypted `String` for primitive types (`String`, `int`, `float`, `char`, `bool`, `byte`) or an encrypted `Map` for map types. Store the result in your database as normal — Evervault encrypted strings work across all Evervault products.
+
+```java
+import com.evervault.Evervault;
+
+Evervault evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+String result = (String) evervault.encrypt("Hello, world!");
+```
+
+<ParamField path="data" type="String | Map | int | float | char | bool | byte" required>
+  The data to encrypt.
+</ParamField>
+
+---
+
+### `decrypt(data, valueType)`
+
+Decrypts data previously encrypted with `encrypt()` or through [Relay](/relay), and deserializes the result into an instance of `valueType`. Your API key must have the `decrypt` permission to call this method.
+
+```java
+private static class Bar {
+    public String name;
+}
+
+void encryptAndDecrypt() throws EvervaultException {
+    Evervault evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+    // Encrypt some data
+    String encryptedName = (String) evervault.encrypt("foo");
+
+    // Decrypt into a typed object
+    Map<String, String> dataToDecrypt = new HashMap<String, String>();
+    dataToDecrypt.put("name", encryptedName);
+
+    Bar decryptedData = evervault.decrypt(dataToDecrypt, Bar.class);
+    System.out.println(decryptedData.name); // foo
+}
+```
+
+<ParamField path="data" type="Object" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<ParamField path="valueType" type="Class<T>" required>
+  The target class to deserialize the decrypted data into.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `createClientSideDecryptToken(payload, expiry?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```java
+String encryptedData = (String) evervault.encrypt("foo");
+Instant timeInFiveMinutes = Instant.now().plus(5, ChronoUnit.MINUTES);
+
+TokenResult token = evervault.createClientSideDecryptToken(encryptedData, timeInFiveMinutes);
+```
+
+<ParamField path="payload" type="Object" required>
+  The encrypted data the token is scoped to. The token can only be used to decrypt this exact payload.
+</ParamField>
+
+<ParamField path="expiry" type="Instant">
+  The `Instant` at which the token expires. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+---
+
+### `run(functionName, payload, responseType, timeout?)`
+
+Invokes an [Evervault Function](/functions) with a given payload and deserializes the result into an instance of `responseType`.
+
+```java
+void runFunction() throws EvervaultException {
+    Evervault evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+    // Encrypt the sensitive field
+    String encryptedSsn = (String) evervault.encrypt("478-32-9183");
+
+    // Build the payload
+    Map<String, String> functionPayload = new HashMap<String, String>();
+    functionPayload.put("ssn", encryptedSsn);
+
+    // Invoke the Function and deserialize into Result
+    Result result = evervault.run("ssn-validation-function", functionPayload, Result.class);
+    System.out.println("Validation result: " + result.isValid);
+}
+
+public class Result {
+    public boolean isValid;
+}
+```
+
+<ParamField path="functionName" type="String" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="payload" type="Object" required>
+  The payload to pass to the Function. You can include Evervault-encrypted strings directly.
+</ParamField>
+
+<ParamField path="responseType" type="Object" required>
+  The class into which the Function's result will be deserialized.
+</ParamField>
+
+<ParamField path="timeout" type="int">
+  Maximum duration in milliseconds the SDK will wait before aborting the Function run.
+</ParamField>
+
+---
+
+### `createRunToken(functionName, payload?)`
+
+Creates a single-use, 5-minute token that a client-side application can use to invoke an Evervault Function without exposing your API key.
+
+```java
+import com.evervault.Evervault;
+
+Evervault evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+Map<String, String> payload = new HashMap<String, String>();
+payload.put("ssn", "ev:encrypted_string");
+
+RunToken runToken = evervault.createRunToken(
+    "hello-function",
+    payload
+);
+```
+
+<ParamField path="functionName" type="String" required>
+  The name of the Function the Run Token will authorize.
+</ParamField>
+
+<ParamField path="payload" type="Object">
+  The payload the token is scoped to. If omitted, the token accepts any payload at invocation time.
+</ParamField>
+
+Use the token to authenticate a Function invocation from the client:
+
+```javascript
+fetch("https://api.evervault.com/functions/[function-name]/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `RunToken [run-token]`,
+  },
+  body: JSON.stringify({
+    payload: { ssn: "encrypted_string" },
+  }),
+});
+```

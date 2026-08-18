@@ -1,0 +1,208 @@
+---
+title: Functions API — Invoke and Manage Serverless Functions
+sidebarTitle: Functions API
+description: Use the Functions REST API to invoke Evervault Functions, create client-side run tokens, and manage Function deployments programmatically.
+---
+
+Evervault Functions are secure serverless functions that let you process encrypted data without ever exposing plaintext values on your own infrastructure. When you invoke a Function through the API, Evervault automatically decrypts any `ev:...` token values in your payload before passing them to your function code, then returns the result. Use the run-token endpoint to allow browsers and mobile clients to invoke Functions directly — without embedding your API key in client-side code.
+
+<Note>
+  All requests must include a valid `Authorization: Basic` header. See [Authentication](/api-reference/overview#authentication) for details.
+</Note>
+
+---
+
+## POST /v2/functions/:function_name/runs
+
+Invokes an Evervault Function by name. Pass your data payload in the request body — any encrypted values inside it are automatically decrypted before your function code runs.
+
+### Path parameters
+
+<ParamField path="function_name" type="string" required>
+  The name of the Function to invoke, as it appears in the Evervault Dashboard.
+</ParamField>
+
+### Request body
+
+<ParamField body="payload" type="object" required>
+  The data payload passed to the Function. Any `ev:...` encrypted values in this object are decrypted before the function receives them.
+</ParamField>
+
+<ParamField body="async" type="boolean">
+  Set to `true` to run the Function asynchronously. The API returns a `202 Accepted` response immediately and queues the Function run. Configure a callback URL in the Dashboard or listen for the `function.run.completed` webhook event to receive the result.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  A unique identifier for this specific Function execution.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  The outcome of the execution.
+
+  - `"success"` — the Function ran without errors.
+  - `"failure"` — the Function encountered an error.
+  - `"scheduled"` — the run was queued (async mode only).
+</ResponseField>
+
+<ResponseField name="result" type="object">
+  The value returned by the Function. Present only when `status` is `"success"`.
+</ResponseField>
+
+<ResponseField name="error" type="object | null">
+  Error details. Present only when `status` is `"failure"`.
+
+  - `message` (string) — a concise description of the error.
+  - `stack` (string) — the stack trace for debugging.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the Function run was triggered.
+</ResponseField>
+
+### Examples
+
+<CodeGroup>
+
+```bash Synchronous invocation
+curl https://api.evervault.com/v2/functions/process-payment/runs \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payload": {
+      "cardNumber": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2=:$",
+      "amount": 4999,
+      "currency": "usd"
+    }
+  }'
+```
+
+```bash Asynchronous invocation
+curl https://api.evervault.com/v2/functions/process-payment/runs \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payload": {
+      "cardNumber": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2=:$",
+      "amount": 4999
+    },
+    "async": true
+  }'
+```
+
+</CodeGroup>
+
+**Example response — synchronous success:**
+
+```json
+{
+  "id": "fnrun_01hx5a3b2c1d",
+  "status": "success",
+  "result": {
+    "authorized": true,
+    "transactionId": "txn_abc123"
+  },
+  "error": null,
+  "createdAt": 1711633194688
+}
+```
+
+**Example response — async (queued):**
+
+```json
+{
+  "id": "fnrun_01hx5a3b2c1e",
+  "status": "scheduled",
+  "result": null,
+  "error": null,
+  "createdAt": 1711633194700
+}
+```
+
+---
+
+## POST /client-side-tokens
+
+Creates a short-lived client-side token that authorises a specific action from your frontend — without embedding your API key in browser or mobile code. Tokens are scoped to a specific payload and expire after at most 10 minutes.
+
+<Tip>
+  Generate client-side tokens on your backend immediately before the client needs to perform the action. Tokens expire quickly by design to minimise the exposure window.
+</Tip>
+
+### Request body
+
+<ParamField body="action" type="string" required>
+  The action the token is permitted to perform. Currently supported: `"api:decrypt"`.
+</ParamField>
+
+<ParamField body="payload" type="object">
+  The exact payload the token must be used with. The client cannot alter the payload after the token is issued.
+</ParamField>
+
+<ParamField body="expiry" type="number">
+  The token expiry as a Unix timestamp in milliseconds. Must be within 10 minutes of the current time. Defaults to 5 minutes from creation if omitted.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The unique identifier for the client-side token.
+</ResponseField>
+
+<ResponseField name="token" type="string">
+  The token value to pass to your client-side SDK.
+</ResponseField>
+
+<ResponseField name="expiry" type="number">
+  The expiry time of the token as a Unix timestamp in milliseconds.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  The creation time of the token as a Unix timestamp in milliseconds.
+</ResponseField>
+
+### Example
+
+```bash
+# Backend: generate the token and pass it to the frontend
+curl https://api.evervault.com/client-side-tokens \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "api:decrypt",
+    "payload": {
+      "cardNumber": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2=:$"
+    },
+    "expiry": 1711633494688
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "cst_01hx5a3b2c1f",
+  "token": "eyJhbGciOiJFUzI1NiJ9.eyJhY3Rpb24iOiJhcGk6ZGVjcnlwdCJ9.abc123",
+  "expiry": 1711633494688,
+  "createdAt": 1711633194688
+}
+```
+
+---
+
+## Webhook events for Functions
+
+Subscribe to the following events to monitor Function deployments and asynchronous runs:
+
+| Event | Triggered when |
+| ----- | -------------- |
+| `function.run.completed` | An asynchronous Function run completes (success or failure). |
+| `function.deployment.started` | A deployment begins. |
+| `function.deployment.updated` | A deployment status changes. |
+| `function.deployment.finished` | A deployment finishes. |
+
+See [Webhooks API](/api-reference/webhooks) for instructions on registering endpoints.

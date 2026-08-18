@@ -1,0 +1,431 @@
+---
+title: Evervault React Native SDK Reference
+sidebarTitle: React Native
+description: Use the Evervault React Native SDK to encrypt data and render secure Card collection components in your cross-platform React Native mobile apps.
+---
+
+The Evervault React Native SDK provides a provider component, hooks, and native UI components for collecting payment card data and performing 3D Secure authentication in your React Native app. Card values are handled by native modules and never enter your JavaScript context, keeping your app out of PCI scope. The SDK uses [react-native-webview](https://github.com/react-native-community/react-native-webview) internally for 3DS flows.
+
+<Note>
+  If you are upgrading from the older `@evervault/evervault-react-native` package, follow the [v2 migration guide](#v2-migration-guide) to upgrade to the new `@evervault/react-native` package.
+</Note>
+
+## Installation
+
+Install the package and its `react-native-webview` peer dependency:
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install @evervault/react-native react-native-webview@13
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn add @evervault/react-native react-native-webview@13
+    ```
+  </Tab>
+  <Tab title="Expo">
+    ```bash
+    npx expo install @evervault/react-native react-native-webview
+    ```
+  </Tab>
+</Tabs>
+
+### Compatibility
+
+The SDK requires **React Native 0.76 or higher**. If you cannot upgrade, use the [legacy React Native SDK](https://docs.evervault.com/sdks/react-native-legacy) instead.
+
+### Linking
+
+This package supports [autolinking](https://github.com/react-native-community/cli/blob/master/docs/autolinking.md) and requires no manual linking steps.
+
+### Expo
+
+This library includes native code and does not work with Expo Go. Use a [custom development build](https://docs.expo.dev/develop/development-builds/create-a-build/) instead.
+
+### ProGuard (Android)
+
+If you use ProGuard for code shrinking on Android, add the required exclusion rules from the [Android SDK docs](/sdks/android#proguard-rules).
+
+---
+
+## Quickstart
+
+<Steps>
+  <Step title="Add EvervaultProvider">
+    Wrap your app with `<EvervaultProvider />` and pass your Team ID and App ID. Find both in the [Evervault Dashboard](https://app.evervault.com).
+
+    ```tsx
+    import { EvervaultProvider } from "@evervault/react-native";
+
+    function App() {
+      return (
+        <EvervaultProvider teamId="team_id" appId="app_id">
+          <YourApp />
+        </EvervaultProvider>
+      );
+    }
+    ```
+  </Step>
+  <Step title="Collect card data">
+    Use the `<Card />` component with its child input components to securely collect cardholder data.
+
+    ```tsx
+    import { Card, type CardPayload } from "@evervault/react-native";
+    import { Button, Form } from "@your/ui";
+
+    function CardForm({ onSubmit }) {
+      const [data, setData] = useState<CardPayload | null>(null);
+
+      return (
+        <Form>
+          <Card onChange={setData}>
+            <Card.Number />
+            <Card.Expiry />
+            <Card.Cvc />
+            <Card.Holder />
+          </Card>
+
+          <Button
+            disabled={!data?.isValid || !data?.isComplete}
+            onPress={onSubmit}
+          >
+            Pay
+          </Button>
+        </Form>
+      );
+    }
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Components
+
+### \<EvervaultProvider />
+
+Wraps your app in an Evervault context scoped to a specific team and app.
+
+```tsx
+import { EvervaultProvider } from "@evervault/react-native";
+
+function App() {
+  return (
+    <EvervaultProvider teamId="team_123" appId="app_123">
+      <YourApp />
+    </EvervaultProvider>
+  );
+}
+```
+
+<ParamField path="teamId" type="string" required>
+  The Team ID found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="appId" type="string" required>
+  The App ID found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+---
+
+### \<Card />
+
+Manages state for the card input child components and provides encrypted card data through the `onChange` callback. You do not need to render all four child components — omit any you don't need.
+
+```tsx
+import { Card, type CardPayload } from "@evervault/react-native";
+
+function CardForm() {
+  const [data, setData] = useState<CardPayload | null>(null);
+
+  return (
+    <Card onChange={setData}>
+      <Card.Number />
+      <Card.Expiry />
+      <Card.Cvc />
+    </Card>
+  );
+}
+```
+
+<ParamField path="acceptedBrands" type="CardBrandName[]">
+  Accepted card brands. Possible values: `american-express`, `visa`, `mastercard`, `discover`, `jcb`, `diners-club`, `unionpay`, `maestro`, `mir`, `elo`, `hipercard`, `hiper`, `szep`, `uatp`, `rupay`. All brands accepted when omitted.
+</ParamField>
+
+<ParamField path="defaultValues" type="CardForm">
+  Default values for card fields. Accepts `name` (string), `number` (unencrypted), `expiry` (format `MMYY`), and `cvc` (unencrypted).
+</ParamField>
+
+<ParamField path="validationMode" type="'onChange' | 'onBlur' | 'onTouched' | 'all'">
+  When to trigger validation. Defaults to `all`.
+</ParamField>
+
+<ParamField path="onChange" type="(payload: CardPayload) => void">
+  Fires whenever card data changes. The payload contains:
+  - `card.number` — encrypted card number (present when valid)
+  - `card.brand` — card brand
+  - `card.lastFour` — last four digits (present when valid)
+  - `card.bin` — BIN (present when valid)
+  - `card.expiry.month` / `card.expiry.year`
+  - `card.cvc` — encrypted CVC
+  - `card.name` — cardholder name
+  - `card.errors` — validation errors by field
+  - `card.isValid` — whether all shown fields are valid
+  - `card.isComplete` — whether all rendered fields are filled with valid values
+</ParamField>
+
+<ParamField path="onError" type="(error: Error) => void">
+  Fires when a native error occurs.
+</ParamField>
+
+#### Ref methods
+
+Pass a `ref` to access the `reset()` method, which resets all fields to their default values and clears validation state.
+
+```tsx
+const cardRef = useRef<Card>(null);
+
+<Card ref={cardRef}>
+  <Card.Number />
+</Card>
+
+cardRef.current?.reset();
+```
+
+---
+
+### \<Card.Number />
+
+Collects the card number. Must be rendered inside `<Card />`.
+
+<ParamField path="placeholder" type="string">
+  Placeholder text for the input field.
+</ParamField>
+
+<ParamField path="obfuscateValue" type="boolean | string">
+  When `true`, obfuscates all but the first 6 characters using `•`. Pass a string to use a custom obfuscation character.
+</ParamField>
+
+---
+
+### \<Card.Expiry />
+
+Collects the card expiry date. Must be rendered inside `<Card />`.
+
+<ParamField path="placeholder" type="string">
+  Placeholder text for the input field.
+</ParamField>
+
+---
+
+### \<Card.Cvc />
+
+Collects the card CVC. Must be rendered inside `<Card />`.
+
+<ParamField path="placeholder" type="string">
+  Placeholder text for the input field.
+</ParamField>
+
+<ParamField path="obfuscateValue" type="boolean | string">
+  When `true`, obfuscates the full CVC using `•`. Pass a string to use a custom obfuscation character.
+</ParamField>
+
+---
+
+### \<Card.Holder />
+
+Collects the cardholder name. Must be rendered inside `<Card />`.
+
+<ParamField path="placeholder" type="string">
+  Placeholder text for the input field.
+</ParamField>
+
+---
+
+### \<ThreeDSecure />
+
+Provides context for the 3DS authentication flow. Wrap this around any custom components (such as a modal) that should be visible during the 3DS session. Use it in combination with the `useThreeDSecure` hook.
+
+```tsx
+import { ThreeDSecure, useThreeDSecure } from "@evervault/react-native";
+import { createThreeDSecureSession } from "@your/api";
+import { Button, Form, Modal } from "@your/ui";
+
+function Checkout({ onSuccess, onFailure, onError }) {
+  const tds = useThreeDSecure();
+
+  async function handlePayment() {
+    const sessionId = await createThreeDSecureSession();
+    tds.start(sessionId, { onSuccess, onFailure, onError });
+  }
+
+  return (
+    <Form>
+      <Button onPress={handlePayment}>Pay</Button>
+
+      <ThreeDSecure state={tds}>
+        <Modal onRequestClose={() => tds.cancel()}>
+          <ThreeDSecure.Frame />
+        </Modal>
+      </ThreeDSecure>
+    </Form>
+  );
+}
+```
+
+<ParamField path="state" type="ThreeDSecureState" required>
+  The 3DS state object returned by the `useThreeDSecure` hook.
+</ParamField>
+
+---
+
+### \<ThreeDSecure.Frame />
+
+Renders the 3DS WebView that handles the authentication process. Must be rendered inside `<ThreeDSecure />`. If the user closes the frame before completing authentication, call `tds.cancel()` to clean up the session.
+
+<ParamField path="style" type="StyleProp<ViewStyle>">
+  Style applied to the WebView container.
+</ParamField>
+
+---
+
+## Hooks
+
+### useEvervault
+
+Returns the current Evervault context. Must be called inside a descendant of `<EvervaultProvider />`.
+
+```tsx
+import { useEvervault } from "@evervault/react-native";
+import { Button, Text, TextInput, View } from "react-native";
+
+function YourApp() {
+  const { encrypt } = useEvervault();
+  const [data, setData] = useState("");
+  const [encrypted, setEncrypted] = useState("");
+
+  async function handleEncrypt() {
+    setEncrypted(await encrypt(data));
+  }
+
+  return (
+    <View>
+      <TextInput value={data} onChangeText={setData} />
+      <Button title="Encrypt" onPress={handleEncrypt} />
+      <Text>{encrypted}</Text>
+    </View>
+  );
+}
+```
+
+#### Returns
+
+- **`encrypt(data)`** — encrypts the provided value using native encryption and the Evervault API. Accepts `string`, `number`, `boolean`, `object`, or `array`.
+- **`teamId`** — the Team ID from the nearest provider.
+- **`appId`** — the App ID from the nearest provider.
+
+---
+
+### useThreeDSecure
+
+Manages the 3DS authentication session. Returns an object with `start()`, `cancel()`, `session`, and `isVisible`.
+
+```tsx
+const tds = useThreeDSecure();
+
+tds.start(sessionId, {
+  onSuccess: () => console.log("3DS complete"),
+  onFailure: (error) => console.error("3DS failed", error),
+  onError: (error) => console.warn("3DS error", error),
+});
+```
+
+<ParamField path="options.failOnChallenge" type="boolean | () => Promise<boolean>">
+  When `true` (or the function returns `true`), fail authentication rather than display a challenge. Can be overridden per session in `start()`.
+</ParamField>
+
+#### tds.start(sessionId, options)
+
+Begins the 3DS authentication process.
+
+<ParamField path="sessionId" type="string" required>
+  The 3DS session ID created via the [Evervault API](/api-reference/3d-secure).
+</ParamField>
+
+<ParamField path="options.onSuccess" type="() => void">
+  Fires once authentication completes successfully. Trigger your backend to finalize the payment.
+</ParamField>
+
+<ParamField path="options.onFailure" type="(error: Error) => void">
+  Fires if authentication fails, including when the user cancels.
+</ParamField>
+
+<ParamField path="options.onError" type="(error: Error) => void">
+  Fires if the component fails to load.
+</ParamField>
+
+<ParamField path="options.failOnChallenge" type="boolean | () => Promise<boolean>">
+  Per-session override for the hook-level `failOnChallenge` option.
+</ParamField>
+
+<ParamField path="options.onRequestChallenge" type="(event: ThreeDSecureEvent) => void">
+  Fires when the session requires a challenge. Call `event.preventDefault()` to fail authentication instead.
+</ParamField>
+
+#### tds.cancel()
+
+Cancels the ongoing 3DS session. Call this when the user dismisses your custom modal before the flow completes.
+
+#### tds.isVisible
+
+A boolean indicating whether the `<ThreeDSecure />` component should currently be rendered. Use this to conditionally display the modal wrapper.
+
+#### tds.session
+
+The current `ThreeDSecureSession` object, or `null` when no session is active.
+
+---
+
+## V2 migration guide
+
+If your app uses the older `@evervault/evervault-react-native` package, migrate to the new `@evervault/react-native` package:
+
+<Steps>
+  <Step title="Install the new package and webview dependency">
+    ```bash
+    npm install @evervault/react-native react-native-webview@13
+    ```
+  </Step>
+  <Step title="Update your imports">
+    ```diff
+    - import { EvervaultProvider } from '@evervault/evervault-react-native';
+    + import { EvervaultProvider } from '@evervault/react-native';
+    ```
+  </Step>
+  <Step title="Remove top-level function calls">
+    The `init()` and `encrypt()` functions are no longer exported at the top level.
+
+    ```diff
+    - import { init } from '@evervault/evervault-react-native';
+    + import { EvervaultProvider } from '@evervault/react-native';
+
+      function App() {
+    -   useEffect(() => {
+    -     init('team_id', 'app_id');
+    -   }, []);
+
+        return (
+    +     <EvervaultProvider teamId="team_id" appId="app_id">
+            <YourApp />
+    +     </EvervaultProvider>
+        );
+      }
+    ```
+
+    Use the `encrypt()` method from the `useEvervault()` hook for all encryption operations.
+  </Step>
+</Steps>
+
+For the full migration guide, see the [v2 migration page](https://docs.evervault.com/sdks/react-native/v2-migration).

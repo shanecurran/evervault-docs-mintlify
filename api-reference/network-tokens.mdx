@@ -1,0 +1,281 @@
+---
+title: Network Tokens API Reference
+sidebarTitle: Network Tokens API
+description: Create and manage Visa and Mastercard network tokens using the Evervault API to replace card PANs with secure network-issued tokens.
+---
+
+Network tokens replace a card's primary account number (PAN) with a unique identifier issued by the card network. Tokens are merchant-specific — a token issued for your merchant ID cannot be used by anyone else. Evervault handles enrollment with Visa (VTS) and Mastercard (MDES) on your behalf, so you interact with a single, consistent API instead of integrating directly with each network. Merchants typically see a ~3% improvement in authorization rates after switching to network tokens.
+
+<Note>
+  Before you can create network tokens, you must create a Merchant record and wait up to 48 hours for network enrollment to complete. Enrollment status is reflected in the `merchant.enrollmentStatus` field. All requests require a valid `Authorization: Basic` header.
+</Note>
+
+---
+
+## POST /payments/network-tokens
+
+Creates a network token for a given card. The endpoint accepts both Evervault-encrypted and plaintext card values. If you collect card details through [Card Collection](https://docs.evervault.com/cards/card-collection), pass the encrypted values directly.
+
+Token issuance is synchronous and involves a round-trip to the card network — expect latency of several seconds.
+
+### Request body
+
+<ParamField body="card" type="object | string" required>
+  The card to tokenize. Either an inline card object or the ID of a Card registered with the [Cards API](/api-reference/card-account-updater).
+
+  **Inline card object:**
+
+  - `number` (string, required) — the card number. Accepts plaintext or an Evervault encrypted value.
+  - `expiry.month` (string, required) — two-digit expiry month, e.g. `"09"`.
+  - `expiry.year` (string, required) — two-digit expiry year, e.g. `"29"`.
+  - `cvc` (string) — the card verification code. Accepts plaintext or an Evervault encrypted value. Providing the CVC improves tokenization approval rates.
+</ParamField>
+
+<ParamField body="merchant" type="string" required>
+  The unique identifier of the Merchant for which the token should be issued. The token can only be used for transactions by this merchant.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The unique identifier for the network token. Use this ID in all subsequent API calls.
+</ResponseField>
+
+<ResponseField name="number" type="string">
+  The network token number. This looks like a standard card number and is compatible with existing payment infrastructure.
+</ResponseField>
+
+<ResponseField name="expiry" type="object">
+  The token expiry date.
+
+  - `month` (string) — two-digit month.
+  - `year` (string) — two-digit year.
+</ResponseField>
+
+<ResponseField name="card" type="object">
+  Summary of the underlying card.
+
+  - `lastFour` (string) — the last four digits of the original card.
+  - `expiry.month` / `expiry.year` — the original card's expiry.
+  - `brand` (string) — the card brand: `"visa"`, `"mastercard"`, or `"american-express"`.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  The current status of the token:
+
+  - `"active"` — valid and ready for payments.
+  - `"inactive"` — exists but not currently active.
+  - `"suspended"` — temporarily unusable; may be reactivated.
+  - `"expired"` — past its expiry date.
+  - `"deleted"` — permanently removed; obtain a new token.
+  - `"blocked"` / `"provisioning"` — reserved for future use.
+</ResponseField>
+
+<ResponseField name="tokenServiceProvider" type="string">
+  The Token Service Provider that issued the token: `"vts"` (Visa), `"mdes"` (Mastercard), or `"aets"` (American Express).
+</ResponseField>
+
+<ResponseField name="tokenRequestorIdentifier" type="string">
+  The Token Requestor ID (TRID) associated with the issuance.
+</ResponseField>
+
+<ResponseField name="paymentAccountReference" type="string">
+  The Payment Account Reference (PAR) linking the token back to the underlying card account.
+</ResponseField>
+
+<ResponseField name="merchant" type="string">
+  The Merchant ID this token is associated with.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the token was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="number">
+  Unix timestamp in milliseconds when the token was last updated.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/network-tokens \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "card": {
+      "number": "4242424242424242",
+      "expiry": {
+        "month": "09",
+        "year": "29"
+      },
+      "cvc": "123"
+    },
+    "merchant": "merchant_ddsaJsda9d86"
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "network_token_123456789098",
+  "number": "4111222233334444",
+  "expiry": { "month": "09", "year": "32" },
+  "card": {
+    "lastFour": "4242",
+    "expiry": { "month": "09", "year": "29" },
+    "brand": "visa"
+  },
+  "status": "active",
+  "tokenServiceProvider": "vts",
+  "tokenRequestorIdentifier": "40010030273",
+  "paymentAccountReference": "5001BN2CUZCOY2H2IJILTJJZWTEPW",
+  "merchant": "merchant_ddsaJsda9d86",
+  "createdAt": 1711633194688,
+  "updatedAt": 1711633194688
+}
+```
+
+---
+
+## GET /payments/network-tokens/:id
+
+Retrieves a network token by its unique identifier.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `network_token_...` identifier of the token to retrieve.
+</ParamField>
+
+### Response
+
+Returns the same fields as the create response above.
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/network-tokens/network_token_123456789098 \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## DELETE /payments/network-tokens/:id
+
+Permanently deletes a network token. This action cannot be undone. After deletion, you must create a new token for the cardholder.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `network_token_...` identifier of the token to delete.
+</ParamField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/network-tokens/network_token_123456789098 \
+  -X DELETE \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## POST /payments/network-tokens/:id/cryptograms
+
+Generates a cryptogram for a Customer-Initiated Transaction (CIT). The cryptogram acts as a single-use substitute for the card's CVC — pass it to your payment gateway alongside the token number and expiry.
+
+<Warning>
+  Cryptograms are designed for in-memory use only. Discard the cryptogram after each payment attempt, regardless of whether the attempt succeeds or fails. Never reuse a cryptogram.
+</Warning>
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `network_token_...` identifier of the token for which to generate a cryptogram.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The unique identifier for this cryptogram.
+</ResponseField>
+
+<ResponseField name="cryptogram" type="string">
+  The cryptogram value to embed in the authorization request.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the cryptogram was created.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/network-tokens/network_token_123456789098/cryptograms \
+  -X POST \
+  -u "app_52345:ev_prod_abc123"
+```
+
+**Example response:**
+
+```json
+{
+  "id": "cryptogram_9876543210",
+  "cryptogram": "NTk0ZjM5M2QyNDMwNDE1MjkzMjg1ZTg5Y2NiZjdmNjE=",
+  "createdAt": 1711633194688
+}
+```
+
+---
+
+## POST /payments/network-tokens/:id/simulate (Sandbox only)
+
+Simulates a network token update to test your webhook handler. Only available in Sandbox apps.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `network_token_...` identifier of the token to simulate an update for.
+</ParamField>
+
+### Request body
+
+<ParamField body="updateType" type="string">
+  The type of update to simulate:
+
+  - `"new-token-status"` — changes the token status.
+  - `"new-card-expiry-and-last-four"` — updates the underlying card expiry and last four digits.
+  - `"new-token-expiry-and-number"` — issues a new token number and expiry.
+</ParamField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/network-tokens/network_token_123456789098/simulate \
+  -X POST \
+  -u "app_52345:ev_sandbox_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "updateType": "new-token-expiry-and-number" }'
+```
+
+---
+
+## Merchant-Initiated Transactions (MITs)
+
+For MITs — such as subscription renewals — you only need the token `number` and `expiry` from the Network Token object. No cryptogram is required.
+
+```bash
+# Retrieve the token and pass number + expiry to your payment gateway
+curl https://api.evervault.com/payments/network-tokens/network_token_123456789098 \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## Webhook events for Network Tokens
+
+Subscribe to `payments.network-token.updated` to receive real-time notifications when a token changes. Token updates can include changes to `number`, `expiry`, `card`, and `status`.
+
+See [Webhooks API](/api-reference/webhooks) for instructions on registering endpoints.

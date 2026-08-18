@@ -1,0 +1,133 @@
+---
+title: "Achieving PCI DSS Compliance with Evervault"
+sidebarTitle: "PCI Compliance"
+description: "Learn how Evervault helps you reduce PCI DSS scope, become compliant faster, and maintain ongoing compliance as a Level 1 PCI DSS Service Provider."
+---
+
+The Payment Card Industry Data Security Standard (PCI DSS) is a global security standard that applies to any organization that stores, processes, or transmits cardholder data. Meeting its 300+ requirements typically costs organizations $100k or more per year — but by using Evervault to ensure plaintext card data never enters your systems, you can dramatically shrink your compliance scope, reduce that burden by more than 90%, and reach a compliant state far faster.
+
+## Understanding your compliance level
+
+Your PCI compliance level is determined by the volume of card transactions your organization handles each year. Each level carries specific assessment and reporting requirements. Understanding which level applies to you is the first step toward scoping your compliance program.
+
+<AccordionGroup>
+  <Accordion title="Level 1 — Highest volume / most rigorous">
+    **Applies to:**
+    - Service Providers processing more than 300,000 transactions annually
+    - Merchants processing more than 6 million transactions annually
+
+    **Requirements:**
+    - Annual Report on Compliance (RoC) completed by a Qualified Security Assessor (QSA)
+    - Quarterly network scans by an Approved Scanning Vendor (ASV)
+    - Internal and external penetration testing at the application and network layers
+    - Completion of the Attestation of Compliance (AoC) form
+
+    <Note>Evervault itself holds Level 1 PCI DSS certification as a Service Provider, so you can rely on our infrastructure as part of your own compliance program.</Note>
+  </Accordion>
+
+  <Accordion title="Level 2">
+    **Applies to:**
+    - Service Providers processing fewer than 300,000 transactions annually
+    - Merchants processing between 1 million and 6 million transactions annually
+
+    **Requirements:**
+    - Annual Self-Assessment Questionnaire (SAQ)
+    - Quarterly network scans by an Approved Scanning Vendor (ASV)
+    - Completion of the Attestation of Compliance (AoC) form
+  </Accordion>
+
+  <Accordion title="Level 3">
+    **Applies to:**
+    - Merchants processing between 20,000 and 1 million transactions annually
+
+    <Warning>Service Providers cannot be categorized as Level 3. Only merchant organizations qualify at this level.</Warning>
+
+    **Requirements:**
+    - Annual Self-Assessment Questionnaire (SAQ)
+    - Quarterly network scans by an Approved Scanning Vendor (ASV)
+    - Completion of the Attestation of Compliance (AoC) form
+  </Accordion>
+
+  <Accordion title="Level 4 — Lowest volume">
+    **Applies to:**
+    - Merchants processing fewer than 20,000 transactions annually
+
+    <Warning>Service Providers cannot be categorized as Level 4. Only merchant organizations qualify at this level.</Warning>
+
+    **Requirements:**
+    - Annual Self-Assessment Questionnaire (SAQ)
+    - Quarterly network scans by an Approved Scanning Vendor (ASV)
+    - Completion of the Attestation of Compliance (AoC) form
+  </Accordion>
+</AccordionGroup>
+
+## Reducing your scope
+
+The **Cardholder Data Environment (CDE)** encompasses all people, processes, and technologies that store, process, or transmit cardholder data or sensitive authentication data — as well as any system connected to those components. Every element inside your CDE must satisfy all applicable PCI DSS requirements.
+
+Minimizing your CDE is the most effective way to reduce the compliance burden. When your systems never touch plaintext card data, the number of controls you must satisfy shrinks dramatically — in many cases by more than 90%. This reduces both the attack surface for a card breach and the ongoing effort needed to maintain compliance.
+
+### Reducing scope with Card Collection
+
+Evervault's UI Components let you collect and display cardholder data directly in the browser without your servers ever seeing it in plaintext. The components are served from within an iFrame retrieved directly from Evervault's PCI-compliant infrastructure, and all card operations — such as validation checks — execute entirely within the Evervault environment.
+
+Adopting Card Collection and Card Reveal for all cardholder data entry and display can reduce your PCI DSS compliance scope to the **SAQ A Control Set** — the simplest form available to merchants.
+
+<CardGroup cols={2}>
+  <Card title="Card Collection" icon="credit-card" href="/cards/card-collection">
+    Securely encrypt and collect cardholder data in the browser without it ever touching your servers.
+  </Card>
+  <Card title="Card Reveal" icon="eye" href="/cards/reveal">
+    Safely display encrypted cardholder data in the browser using Evervault's secure iFrame.
+  </Card>
+</CardGroup>
+
+### PCI restricted apps
+
+When your app needs to comply with PCI DSS, Evervault designates it as a **PCI restricted app**. This designation automatically applies a set of hardened security measures to minimize your scope as much as possible:
+
+- **Decrypt API disabled** — The Evervault Decrypt API is unavailable for PCI restricted apps, preventing accidental plaintext exposure.
+- **Regular vulnerability scans** — Functions inside PCI restricted apps are scanned for vulnerabilities on a recurring basis.
+- **Traffic allowlists** — You can configure allowlists to control the sources and destinations of all traffic within your PCI Functions.
+- **Fixed IP addresses** — PCI Functions use fixed IP addresses, so third-party traffic always originates from Evervault's secure infrastructure.
+- **Response payload inspection** — Function response payloads are automatically checked for potential exfiltration of sensitive PCI data.
+- **MFA enforced** — Multi-Factor Authentication is enabled by default on the Evervault Dashboard for all team members.
+
+### Additional security measures
+
+Even with Evervault significantly reducing your PCI scope, you still need to maintain several controls independently to achieve full compliance:
+
+- Payment page web server patching and vulnerability scanning
+- Secure authentication and MFA across your own systems
+- Script and code dependency inventory management
+- Third-party risk management
+- Incident response management
+
+## Attestation of Compliance
+
+Once you have implemented the necessary controls and reduced your scope, complete the **Attestation of Compliance (AoC)** form. The AoC is a signed document you can share with acquirers, card brands, and partners as formal evidence of your compliance with PCI DSS. Depending on your compliance level, the AoC must either be completed by a QSA or can be self-assessed using the appropriate SAQ.
+
+<Tip>Evervault provides a **PCI Policy Pack** — a downloadable collection of documents and checklists — to guide you step-by-step through the compliance process. Reach out to your account team to access it.</Tip>
+
+## Ongoing compliance
+
+PCI DSS compliance is not a one-time achievement. You must regularly review and update your security controls, conduct periodic vulnerability scans, and renew your AoC annually. Evervault takes a hands-on approach to help you stay compliant over time.
+
+### Automating compliance
+
+Many ongoing compliance activities can be automated to reduce the manual burden on your engineering and security teams:
+
+<CardGroup cols={2}>
+  <Card title="Governance Platforms" icon="shield-check">
+    Integrate with tools like [Vanta](https://www.vanta.com/) to automate evidence collection, control monitoring, and compliance reporting across frameworks including PCI DSS.
+  </Card>
+  <Card title="Infrastructure as Code" icon="code">
+    Use pre-built secure Terraform templates to provision PCI-compliant infrastructure consistently, reducing the risk of misconfiguration.
+  </Card>
+  <Card title="Automated Patching" icon="wrench">
+    Automate patching of your payment page web servers and supporting infrastructure to address vulnerabilities promptly.
+  </Card>
+  <Card title="Automated Scanning" icon="magnifying-glass">
+    Schedule regular automated vulnerability scans and exception remediation workflows so issues are caught and addressed before quarterly ASV deadlines.
+  </Card>
+</CardGroup>

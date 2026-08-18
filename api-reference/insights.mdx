@@ -1,0 +1,332 @@
+---
+title: Card Insights and BIN Lookup API Reference
+sidebarTitle: Insights API
+description: Retrieve cardholder verification checks, BIN metadata, and Payment Account References using the Evervault Insights and BIN Lookup REST APIs.
+---
+
+The Evervault Insights APIs give you real-time information about cards and BIN ranges without exposing plaintext card data. Use Card Insights for cardholder verification (AVS, CVV, name, email, phone) and enrichment. Use BIN Lookup to retrieve metadata for a card's issuer range. Use PAR Lookup to find the stable Payment Account Reference that links a card to all of its network tokens across reissues and renewals.
+
+<Note>
+  Card Insights and PAR Lookup are in **beta** and available to customers on custom plans. Contact [support@evervault.com](mailto:support@evervault.com) to get access. All requests require a valid `Authorization: Basic` header.
+</Note>
+
+---
+
+## POST /insights/cards
+
+Runs verification checks and enrichment against a card or network token. Every response includes BIN data by default. Add any combination of extensions to request additional checks.
+
+### Request body
+
+Provide exactly one of `card` or `networkToken` per request.
+
+<ParamField body="card" type="object">
+  The card to run insights against. Provide either `card` or `networkToken`, not both.
+
+  - `number` (string, required) — the card number, plaintext or Evervault-encrypted.
+  - `cvv` (string) — the CVV. Required for the `cvv` extension. Not available for network tokens.
+  - `expiry.month` (string) — two-digit month. Required for `address`, `cardholder`, and `cvv` extensions.
+  - `expiry.year` (string) — two-digit year. Required for `address`, `cardholder`, and `cvv` extensions.
+</ParamField>
+
+<ParamField body="networkToken" type="object">
+  A network token to run insights against (instead of a card).
+
+  - `number` (string, required) — the token number, plaintext or Evervault-encrypted.
+  - `cryptogram` (string, required) — the token cryptogram, plaintext or Evervault-encrypted.
+  - `expiry.month` (string, required) — two-digit month.
+  - `expiry.year` (string, required) — two-digit year.
+  - `transactionIdentifier` (string) — required for Amex and Discover tokens.
+  - `brand` (string) — required for Amex and Discover tokens.
+  - `funding` (string) — required for Amex and Discover tokens.
+</ParamField>
+
+<ParamField body="extensions" type="string[]">
+  The additional checks to run. BIN data is always returned. Available extensions:
+
+  | Extension | What it checks |
+  | --------- | -------------- |
+  | `"address"` | Address verification (AVS) — postal code and street-level elements. |
+  | `"cardholder"` | Name verification (ANI) — first and last name against issuer records. |
+  | `"cvv"` | CVV validation. Not available for network tokens. |
+  | `"email"` | Email verification against issuer records (limited coverage). |
+  | `"phone"` | Phone verification against issuer records (limited coverage). |
+  | `"capabilities"` | Push/pull transaction eligibility, regulatory status, and funds-availability windows. |
+  | `"paymentAccountReference"` | The PAR for the card. |
+</ParamField>
+
+<ParamField body="address" type="object">
+  Required when the `address` extension is requested.
+
+  - `postalCode` (string, required) — 5 or 9 digits for US; Canadian format (`A1A 1A1`) for Canada.
+  - `line1` (string) — first address line.
+  - `line2` (string) — second address line.
+  - `city` (string) — city.
+  - `state` (string) — ISO 3166-2 subdivision code, lowercase (e.g. `"ny"`). Required for US, Canada, and Australia.
+  - `country` (string) — ISO 3166-1 two-letter country code, lowercase. Defaults to `"us"`.
+</ParamField>
+
+<ParamField body="cardholder" type="object">
+  Required when the `cardholder` extension is requested.
+
+  - `firstName` (string, required) — the cardholder's first name.
+  - `lastName` (string, required) — the cardholder's last name.
+  - `middleName` (string) — optional middle name to refine the match.
+  - `suffix` (string) — optional suffix (e.g. `"Jr"`).
+  - `ownerType` (string) — `"primary"` or `"secondary"`.
+</ParamField>
+
+<ParamField body="email" type="string">
+  A valid email address. Required when the `email` extension is requested.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  An IDD-prefixed E.164 phone number (use `00` instead of `+`). For example, `"0016505551234"` for a US number. Required when the `phone` extension is requested.
+</ParamField>
+
+### Response
+
+The response shape depends on which extensions you request. BIN data is always present.
+
+<ResponseField name="bin" type="object">
+  BIN metadata for the card — brand, funding type, segment, country, currency, issuer name, and 3DS capability data.
+</ResponseField>
+
+<ResponseField name="avs" type="object">
+  Address verification result (present when `address` extension requested).
+
+  - `postalCode` — match result: `"match"`, `"no-match"`, `"partial-match"`, or `"unavailable"`.
+  - `address` — street-level match result.
+  - `networkTransactionIdentifier` — a network-generated ID unique to the authorization.
+</ResponseField>
+
+<ResponseField name="cvv" type="object">
+  CVV validation result (present when `cvv` extension requested).
+
+  - `result` — `"match"`, `"no-match"`, or `"unavailable"`.
+</ResponseField>
+
+<ResponseField name="cardholder" type="object">
+  Name verification result (present when `cardholder` extension requested).
+
+  - `firstName`, `lastName` — individual match results.
+</ResponseField>
+
+<ResponseField name="email" type="object">
+  Email verification result (present when `email` extension requested).
+</ResponseField>
+
+<ResponseField name="phone" type="object">
+  Phone verification result (present when `phone` extension requested).
+</ResponseField>
+
+<ResponseField name="capabilities" type="object">
+  Push/pull transaction eligibility and regulatory details (present when `capabilities` extension requested).
+</ResponseField>
+
+<ResponseField name="paymentAccountReference" type="string">
+  The stable PAR for the card (present when `paymentAccountReference` extension requested).
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/insights/cards \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "card": {
+      "number": "4111111111111111",
+      "cvv": "123",
+      "expiry": { "month": "12", "year": "29" }
+    },
+    "extensions": ["address", "cvv", "cardholder", "paymentAccountReference"],
+    "address": {
+      "postalCode": "10001",
+      "line1": "123 Main Street",
+      "city": "New York",
+      "state": "ny",
+      "country": "us"
+    },
+    "cardholder": {
+      "firstName": "John",
+      "lastName": "Doe"
+    }
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "bin": {
+    "brand": "visa",
+    "funding": "credit",
+    "segment": "consumer",
+    "country": "us",
+    "currency": "usd",
+    "issuer": "Example Bank"
+  },
+  "avs": {
+    "postalCode": "match",
+    "address": "match",
+    "networkTransactionIdentifier": "123456789012345"
+  },
+  "cvv": {
+    "result": "match"
+  },
+  "cardholder": {
+    "firstName": "match",
+    "lastName": "match"
+  },
+  "paymentAccountReference": "5001BN2CUZCOY2H2IJILTJJZWTEPW"
+}
+```
+
+---
+
+## POST /payments/bin-lookups
+
+Retrieves BIN metadata for a card number or BIN range. Pass a full card number, an encrypted card number, or just the first 6–10 digits. The response is common metadata for all cards in the matching BIN range.
+
+The API key requires the `binLookup:create` permission.
+
+### Request body
+
+<ParamField body="number" type="string" required>
+  The card number (plaintext or Evervault-encrypted), or the first 6–10 digits of the BIN range.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  A unique identifier for this BIN lookup result.
+</ResponseField>
+
+<ResponseField name="brand" type="string">
+  The card brand: `"visa"`, `"mastercard"`, `"american-express"`, `"discover"`, etc.
+</ResponseField>
+
+<ResponseField name="funding" type="string">
+  The funding type: `"credit"`, `"debit"`, `"prepaid"`, `"deferred-debit"`, or `"charge"`.
+</ResponseField>
+
+<ResponseField name="segment" type="string">
+  The card segment: `"consumer"`, `"commercial"`, `"business"`, `"government"`, `"payouts"`, or `"all"`.
+</ResponseField>
+
+<ResponseField name="country" type="string">
+  Two-letter ISO 3166-1 country code for the issuing country.
+</ResponseField>
+
+<ResponseField name="currency" type="string">
+  Three-letter ISO 4217 currency code.
+</ResponseField>
+
+<ResponseField name="issuer" type="string">
+  The name of the card-issuing bank.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  Whether this is a `"card"` or `"network-token"` range.
+</ResponseField>
+
+<ResponseField name="productName" type="string">
+  The card product name (e.g. `"Visa Platinum"`).
+</ResponseField>
+
+<ResponseField name="fastFunds" type="object">
+  Fast-funds availability for push-payment transactions.
+
+  - `domestic` (boolean) — same-country push payments settle quickly.
+  - `crossBorder` (boolean) — cross-border push payments settle quickly.
+</ResponseField>
+
+<ResponseField name="threeDS" type="object">
+  3DS capability metadata, including supported versions and ACS indicators.
+</ResponseField>
+
+<ResponseField name="matchPrecision" type="number">
+  The number of BIN digits matched (6–10). Higher values indicate a more precise match.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the BIN lookup was performed.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/bin-lookups \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "number": "4242424242424242" }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "bin_lookup_1234567890",
+  "brand": "visa",
+  "funding": "credit",
+  "segment": "consumer",
+  "country": "gb",
+  "currency": "gbp",
+  "issuer": "Gringotts Wizarding Bank and Trust Company",
+  "type": "card",
+  "productName": "Visa Wizard",
+  "fastFunds": { "domestic": true, "crossBorder": true },
+  "matchPrecision": 8,
+  "createdAt": 1692972623230
+}
+```
+
+---
+
+## POST /payments/par-lookups
+
+Returns the Payment Account Reference (PAR) for a card number or network token. A PAR is a stable identifier assigned by the card network. Unlike a card number, a PAR stays constant across reissues, renewals, and replacements — and every network token derived from the card resolves to the same PAR.
+
+The API key requires the `parLookup:create` permission. Visa, Mastercard, and Discover are currently supported.
+
+<Note>
+  In Sandbox, this endpoint always returns a consistent placeholder PAR value regardless of the input.
+</Note>
+
+### Request body
+
+<ParamField body="number" type="string" required>
+  The card PAN or network token DPAN — plaintext or Evervault-encrypted. Must be 12–19 digits and pass a Luhn check.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  A unique identifier for this PAR lookup.
+</ResponseField>
+
+<ResponseField name="paymentAccountReference" type="string">
+  The stable PAR for the supplied card or token.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/par-lookups \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "number": "5204248250001003" }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "par_lookup_1234567890",
+  "paymentAccountReference": "5001BN2CUZCOY2H2IJILTJJZWTEPW"
+}
+```

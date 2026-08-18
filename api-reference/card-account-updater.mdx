@@ -1,0 +1,305 @@
+---
+title: Card Account Updater API Reference
+sidebarTitle: Account Updater API
+description: Register cards for automatic account updates and handle update webhooks using the Evervault Card Account Updater API.
+---
+
+Card Account Updater automatically keeps card-on-file details current by receiving updates from card issuers through card networks. When a card is replaced, renewed, or closed, Evervault receives the change and notifies your application via webhook — so your recurring payments and card-on-file transactions continue without interruption, and without asking cardholders to re-enter their details. Evervault supports Card Account Updates for Visa, Mastercard, and American Express cards.
+
+<Note>
+  Card registration is idempotent on card number. Registering the same card a second time returns the existing Card object. Registering an existing card with a different expiry updates the stored expiry and returns `200 OK`. A `201 Created` response means a new Card object was created. All requests require a valid `Authorization: Basic` header.
+</Note>
+
+---
+
+## POST /payments/cards
+
+Registers a card for automatic account updates. Pass either a plaintext card number or an Evervault-encrypted card number.
+
+<Warning>
+  We strongly recommend passing an Evervault-encrypted card number to avoid transmitting plaintext PANs through your infrastructure. Collect card details with [Card Collection](https://docs.evervault.com/cards/card-collection) or [Relay](https://docs.evervault.com/relay) to obtain encrypted values before calling this endpoint.
+</Warning>
+
+### Request body
+
+<ParamField body="number" type="string" required>
+  The card number. Accepts a plaintext PAN or an Evervault-encrypted value (`ev:...`).
+</ParamField>
+
+<ParamField body="expiry" type="object" required>
+  The card's current expiry date.
+
+  - `month` (string, required) — two-digit month, e.g. `"09"`.
+  - `year` (string, required) — two-digit year, e.g. `"29"`.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  The unique identifier for the Card object. Use this as a stable reference across card updates.
+</ResponseField>
+
+<ResponseField name="number" type="string">
+  The Evervault-encrypted card number. Decrypt it using Relay decryption or a Function.
+</ResponseField>
+
+<ResponseField name="expiry" type="object">
+  The card expiry date (`month`, `year`).
+</ResponseField>
+
+<ResponseField name="bin" type="string">
+  The first 6 or 8 digits of the card number (BIN/IIN).
+</ResponseField>
+
+<ResponseField name="lastFour" type="string">
+  The last four digits of the card number.
+</ResponseField>
+
+<ResponseField name="brand" type="string">
+  The card brand: `"visa"`, `"mastercard"`, `"american-express"`, `"discover"`, `"diners-club"`, `"jcb"`, or `"unionpay"`.
+</ResponseField>
+
+<ResponseField name="funding" type="string">
+  The card funding type: `"debit"`, `"credit"`, `"prepaid"`, `"deferred-debit"`, or `"charge"`.
+</ResponseField>
+
+<ResponseField name="segment" type="string">
+  The card segment: `"consumer"`, `"commercial"`, `"business"`, `"government"`, `"payouts"`, or `"all"`.
+</ResponseField>
+
+<ResponseField name="country" type="string">
+  Two-letter ISO 3166-1 country code for where the card was issued.
+</ResponseField>
+
+<ResponseField name="currency" type="string">
+  Three-letter ISO 4217 currency code for the card's currency.
+</ResponseField>
+
+<ResponseField name="issuer" type="string">
+  The name of the card-issuing bank.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  The current card status:
+
+  - `"active"` — the card is valid.
+  - `"replaced"` — a new card has been issued; see the `replacement` field.
+  - `"closed"` — the card account has been closed.
+  - `"invalid"` — the card details failed verification.
+</ResponseField>
+
+<ResponseField name="replacement" type="string | null">
+  The ID of the replacement Card object, if the card has been replaced.
+</ResponseField>
+
+<ResponseField name="automaticUpdates" type="string">
+  Whether Card Account Updater is active for this card: `"enabled"`, `"issuer-not-enrolled"`, or `"disabled"`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the Card object was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="number | null">
+  Unix timestamp in milliseconds when the Card object was last updated.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/cards \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "number": "4242424242424242",
+    "expiry": {
+      "month": "09",
+      "year": "29"
+    }
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "card_123456789098",
+  "number": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2=:$",
+  "expiry": { "month": "09", "year": "29" },
+  "bin": "424242",
+  "lastFour": "4242",
+  "brand": "visa",
+  "funding": "debit",
+  "segment": "consumer",
+  "country": "gb",
+  "currency": "gbp",
+  "issuer": "Gringotts Wizarding Bank and Trust Company",
+  "status": "active",
+  "replacement": null,
+  "automaticUpdates": "enabled",
+  "createdAt": 1709293284000,
+  "updatedAt": null
+}
+```
+
+---
+
+## GET /payments/cards/:id
+
+Retrieves a Card by its unique identifier. Use this to fetch the latest details after receiving a `payments.card.updated` webhook, particularly to get the replacement card's details.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `card_...` identifier of the Card to retrieve.
+</ParamField>
+
+### Response
+
+Returns the same fields as the registration response above.
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/cards/card_123456789098 \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## DELETE /payments/cards/:id
+
+Deletes a Card. Once deleted, the card will no longer receive automatic updates.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `card_...` identifier of the Card to delete.
+</ParamField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/payments/cards/card_123456789098 \
+  -X DELETE \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## Handling card update webhooks
+
+To receive updates, register a webhook endpoint and subscribe it to `payments.card.updated`. Evervault sends a POST request with the full updated Card object in the `data` field.
+
+```json
+{
+  "id": "webhook_event_sdjaskfsadas",
+  "type": "payments.card.updated",
+  "data": {
+    "id": "card_123456789098",
+    "number": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2=:$",
+    "bin": "424242",
+    "lastFour": "4242",
+    "expiry": { "month": "10", "year": "27" },
+    "brand": "visa",
+    "funding": "debit",
+    "segment": "consumer",
+    "country": "gb",
+    "currency": "gbp",
+    "issuer": "Gringotts Wizarding Bank and Trust Company",
+    "status": "replaced",
+    "replacement": "card_123456789099",
+    "createdAt": 1709293284000,
+    "updatedAt": 1711633194688
+  },
+  "createdAt": 1711633194688
+}
+```
+
+Handle each update type as follows:
+
+<Accordion title="New account number (status: replaced)">
+  The original card's `status` is set to `"replaced"` and the `replacement` field contains the ID of the new Card object. Call `GET /payments/cards/:replacement_id` to retrieve the new card details and update your records.
+</Accordion>
+
+<Accordion title="New expiry date (status: replaced)">
+  Same as a new account number — the original card is marked `"replaced"` and a replacement Card object is created. Retrieve the replacement to get the updated expiry.
+</Accordion>
+
+<Accordion title="Account closure (status: closed)">
+  The card's `status` is set to `"closed"`. There may not be a replacement card. Consider contacting the cardholder to obtain new payment details.
+</Accordion>
+
+<Accordion title="Invalid card (status: invalid)">
+  The card details failed a PAN or expiry check during an update. The card's `status` is set to `"invalid"`. Check your system of record or contact the cardholder to confirm the correct details.
+</Accordion>
+
+---
+
+## POST /payments/cards/:id/simulate (Sandbox only)
+
+Simulates a card update event to test your webhook integration. Only available in Sandbox apps.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `card_...` identifier of the card to simulate an update for.
+</ParamField>
+
+### Request body
+
+<ParamField body="updateType" type="string" required>
+  The type of update to simulate:
+
+  - `"new-expiry-date"` — simulates an expiry date update.
+  - `"new-account-number"` — simulates a replacement card with a new account number.
+  - `"account-closure"` — simulates a card account closure.
+</ParamField>
+
+<ParamField body="number" type="string">
+  The replacement card number. Optional for `"new-account-number"` — Evervault generates a random number if omitted.
+</ParamField>
+
+<ParamField body="expiry" type="object">
+  The replacement expiry. Optional for `"new-expiry-date"` and `"new-account-number"` — Evervault generates random values if omitted.
+</ParamField>
+
+### Examples
+
+<CodeGroup>
+
+```bash Simulate new expiry date
+curl https://api.evervault.com/payments/cards/card_123456789098/simulate \
+  -X POST \
+  -u "app_52345:ev_sandbox_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "updateType": "new-expiry-date",
+    "expiry": { "month": "09", "year": "32" }
+  }'
+```
+
+```bash Simulate new account number
+curl https://api.evervault.com/payments/cards/card_123456789098/simulate \
+  -X POST \
+  -u "app_52345:ev_sandbox_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "updateType": "new-account-number",
+    "number": "4242424242424242",
+    "expiry": { "month": "09", "year": "32" }
+  }'
+```
+
+```bash Simulate account closure
+curl https://api.evervault.com/payments/cards/card_123456789098/simulate \
+  -X POST \
+  -u "app_52345:ev_sandbox_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "updateType": "account-closure" }'
+```
+
+</CodeGroup>
+
+See [Webhooks API](/api-reference/webhooks) for instructions on registering your endpoint.

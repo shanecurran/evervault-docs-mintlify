@@ -1,0 +1,137 @@
+---
+title: "Receiving and Verifying Evervault Webhook Events"
+sidebarTitle: "Webhooks"
+description: "Set up a webhook endpoint to receive real-time notifications from Evervault when events like network token updates or 3DS completions occur."
+---
+
+Webhook events are real-time notifications that Evervault sends to your infrastructure when specific operations occur—such as a network token being updated, a 3DS session completing, or a function deployment finishing. Each event has a `type` that categorizes what happened, along with a data payload specific to that event. Setting up webhooks lets you react to these events automatically without polling the Evervault API.
+
+## The Event Object
+
+When an event is triggered, Evervault creates an Event object and sends it to your registered endpoint as a JSON payload. Every event includes these fields:
+
+| Field | Description |
+|---|---|
+| `id` | A unique identifier for this event. Use this to deduplicate in case of duplicate delivery. |
+| `type` | The event type (e.g., `payments.network-token.updated`). |
+| `data` | Event-specific data. Structure varies by event type. |
+| `createdAt` | ISO 8601 timestamp of when the event was created. |
+
+For a complete list of event types and their data shapes, see the [API Reference](/api-reference/webhooks).
+
+## Setting Up Webhooks
+
+<Steps>
+
+### Create an endpoint in your application
+
+Build an HTTP endpoint that accepts `POST` requests and parses a JSON body. Your endpoint must return a `2XX` status code to indicate successful receipt. Any other status code is treated as a delivery failure and will trigger a retry.
+
+```javascript
+const express = require("express");
+const app = express();
+
+app.use(express.json());
+
+// Webhook endpoint
+app.post("/evervault", (req, res) => {
+  const webhookEvent = req.body;
+
+  switch (webhookEvent.type) {
+    case "payments.network-token.updated":
+      // Process the Network Token update
+      break;
+    // Handle other event types
+    default:
+      console.log(`Unhandled event type ${webhookEvent.type}`);
+  }
+
+  // Acknowledge receipt
+  res.status(200).send({ success: true });
+});
+
+app.listen(3000, () => console.log("Running on port 3000"));
+```
+
+### Verify the webhook signature
+
+Every webhook request includes a signed JWT in the `X-Evervault-Signature` header. Evervault signs the request using the ES256 algorithm (ECDSA with P-256) and a private key. Verify the signature against Evervault's public JWKS endpoint before processing the event.
+
+The JWT payload contains two claims you must validate:
+- `bodySha256` — a SHA-256 hash of the request body, Base64-encoded.
+- `endpointUrl` — the full URL of your webhook endpoint.
+
+```javascript
+const { createRemoteJWKSet, jwtVerify } = require("jose");
+const crypto = require("crypto");
+
+async function verifyWebhook(req) {
+  try {
+    // Convert the request body to a JSON string
+    const jsonStr = JSON.stringify(req.body);
+
+    // Retrieve the JWT from the request header
+    const jwt = req.headers["x-evervault-signature"];
+
+    // Reconstruct the SHA-256 hash of the request body
+    const reconstructedBodySha256 = crypto
+      .createHash("sha256")
+      .update(jsonStr)
+      .digest("base64");
+
+    // Reconstruct the full endpoint URL
+    const reconstructedEndpointUrl = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+
+    // Fetch the JWKS for webhook verification (cache this in production)
+    const JWKS = createRemoteJWKSet(
+      new URL("https://api.evervault.com/jwks/webhooks.json")
+    );
+
+    // Verify the JWT
+    const { payload } = await jwtVerify(jwt, JWKS);
+    const { bodySha256, endpointUrl } = payload;
+
+    // Validate the body hash and endpoint URL match
+    if (
+      reconstructedBodySha256 !== bodySha256 ||
+      reconstructedEndpointUrl !== endpointUrl
+    ) {
+      throw new Error("Body or endpoint URL could not be verified");
+    }
+
+    console.log("Webhook verified!");
+  } catch (error) {
+    console.error("Webhook verification failed.", error);
+    throw error;
+  }
+}
+
+// Call this before processing any webhook event
+await verifyWebhook(req);
+```
+
+<Tip>
+  Cache the JWKS response rather than fetching it on every request. The JWKS endpoint is publicly available at `https://api.evervault.com/jwks/webhooks.json`.
+</Tip>
+
+### Register your endpoint with Evervault
+
+After deploying your endpoint, register it in the [Evervault Dashboard](https://app.evervault.com) under **Settings > Webhooks**, or via the [Evervault API](/api-reference/webhooks). Select the specific event types you want to receive. Once registered, Evervault will deliver those events to your endpoint whenever they occur for your App.
+
+</Steps>
+
+## Event Delivery
+
+Evervault delivers webhook events via `POST` over HTTPS with a `Content-Type: application/json` header. An event is considered successfully delivered when your endpoint responds with a `2XX` status code.
+
+<Note>
+  Single delivery is not guaranteed. In rare cases, an event may be delivered more than once. Use the `id` field in the event payload to detect and discard duplicates.
+</Note>
+
+### Retries
+
+If your endpoint does not respond with a `2XX` status code, Evervault automatically retries delivery using an exponential backoff strategy. Retries continue until the event is successfully delivered or **5 days (120 hours)** have elapsed. After that window, the event is permanently discarded.
+
+### Monitoring
+
+Track all webhook deliveries from the **Logs** tab in the [Evervault Dashboard](https://app.evervault.com). Each log entry includes timestamps, HTTP status codes, and response details so you can quickly diagnose and investigate delivery issues.

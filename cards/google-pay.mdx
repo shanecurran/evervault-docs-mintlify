@@ -1,0 +1,283 @@
+---
+title: "Accept Google Pay Payments with Evervault"
+sidebarTitle: "Google Pay"
+description: "Integrate Google Pay into your payment flows using Evervault's Google Pay component, which intercepts payment tokens and provides encrypted card data for any processor."
+---
+
+Google Pay lets customers pay using cards stored in their Google account, authenticated via biometrics or PIN, without manually entering card details. Evervault's Google Pay component sits between the Google Pay API and your application code: it intercepts the Google Pay payment token and returns the payment credentials as Evervault-encrypted values. You can then forward those encrypted values to any payment processor using [Relay](/relay) — with no PSP-specific Google Pay integration required.
+
+<Note>
+  All users of Google Pay must agree to the [Google Pay Terms and
+  Conditions](https://payments.developers.google.com/terms/sellertos).
+</Note>
+
+## Getting started
+
+<Steps>
+
+### Create a merchant
+
+Create a merchant record in the [Evervault Dashboard](https://app.evervault.com) under **Payments**, or via the [Merchants API](/api-reference/network-tokens). The merchant record links your business identity to Google Pay transactions.
+
+### Install the SDK
+
+The JavaScript SDK is served from the Evervault CDN. Add the script tag to the `<head>` of your HTML file. The SDK must be loaded directly from the CDN — you cannot bundle or self-host it.
+
+<CodeGroup>
+
+```html CDN
+<script src="https://js.evervault.com/v2"></script>
+```
+
+```bash npm
+npm install @evervault/js
+```
+
+</CodeGroup>
+
+Initialise the SDK with your Team ID and App ID, both available in the [Evervault Dashboard](https://app.evervault.com).
+
+<CodeGroup>
+
+```javascript CDN
+const evervault = new Evervault("<TEAM_ID>", "<APP_ID>");
+```
+
+```javascript npm
+import { loadEvervault } from "@evervault/js";
+
+const evervault = loadEvervault("<TEAM_ID>", "<APP_ID>");
+```
+
+</CodeGroup>
+
+### Create a transaction
+
+Create a transaction object that describes the payment. Provide the amount (in the smallest currency unit, for example cents), currency, country, merchant ID, and optional line items.
+
+```javascript
+const transaction = evervault.transactions.create({
+  amount: 1000,
+  currency: "USD",
+  country: "US",
+  merchantId: "merchant_8f3dc605aa5d",
+  lineItems: [
+    {
+      label: "Example Item",
+      amount: 1000,
+    },
+  ],
+});
+```
+
+### Mount the Google Pay component
+
+Pass the transaction object and a `process` callback to `evervault.ui.googlePay`, then mount the component onto a container element. The Google Pay button renders automatically inside the container.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  process: async (paymentMethod) => {
+    console.log(paymentMethod.card?.number);
+    // ev:Tk9D:hY5KJanIPOHBoI8S:AsnnjRl0FDe2zEddBAQG/eI2vN+b...:$
+  },
+});
+
+google.on("cancel", () => console.log("Google Pay canceled"));
+google.on("success", () => console.log("Google Pay success"));
+
+// Mount the component to a container element
+google.mount("#google-pay");
+```
+
+### Process the payment
+
+The `process` callback fires when the customer authorises the payment. Send the encrypted `paymentMethod` to your backend, then use [Relay](/relay) to decrypt the credentials before forwarding them to your payment processor.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  process: async (paymentMethod) => {
+    await fetch("your-api.com/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(paymentMethod),
+    });
+  },
+});
+```
+
+Google Pay can return either a `networkToken` or a `card` object, depending on the customer's device and authentication method. Transactions initiated and authenticated via biometrics on a mobile device typically return a network token. Web browser transactions on desktop typically return a card object.
+
+<Tabs>
+  <Tab title="Network Token">
+    ```json
+    {
+      "token": {
+        "number": "ev:Tk9D:hY5KJanIPOHBoI8S:AsnnjRl0FDe2zEddBAQG/eI2vN+b...:$",
+        "expiry": {
+          "month": "12",
+          "year": "31"
+        },
+        "tokenServiceProvider": "Google"
+      },
+      "cryptogram": "ev:Tk9D:vUVeybXqrA9Ds4rZ...=:$",
+      "eci": "5",
+      "card": {
+        "brand": "visa",
+        "lastFour": "1234",
+        "displayName": "visa 1234",
+        "paymentMethodType": "debit",
+        "funding": "debit",
+        "segment": "consumer",
+        "country": "ie",
+        "currency": "eur",
+        "issuer": "Revolut Bank Uab"
+      },
+      "messageId": "AB2Ejtf45mS02sSec_rbBgPtTCBvH1p-4Y-Ga_8_Pi9ZDgCiReH...",
+      "messageExpiration": "1766011111111"
+    }
+    ```
+  </Tab>
+  <Tab title="Card">
+    When Google Pay returns a card-only response (no network token), the object
+    contains only the encrypted card fields instead of a token. We recommend
+    running these card-based responses through [3D Secure](/cards/3d-secure) for
+    additional authentication before processing.
+  </Tab>
+</Tabs>
+
+Key fields to know:
+
+- `card.paymentMethodType` — one of `credit`, `debit`, `prepaid`, or `store`, normalised to lowercase. This wallet-provided value can be more accurate than BIN-derived `funding` for dual-network cards. Omitted when Google Pay does not supply it.
+- `card.brand`, `funding`, `segment`, `country`, `currency`, and `issuer` are optional and are only included when Evervault's BIN lookup can supply them.
+- Network token responses include inherent device-bound security. Card-only responses carry higher risk and should be submitted for 3DS authentication.
+
+</Steps>
+
+## Error handling
+
+### Errors during payment processing
+
+The `process` callback receives a second argument containing helper methods, including `fail`. Call `fail` with a message to display an error to the customer without closing the payment sheet.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  process: async (paymentMethod, { fail }) => {
+    try {
+      // Process the payment...
+    } catch (error) {
+      fail({
+        message: "Cannot pay with payment credentials",
+      });
+    }
+  },
+});
+```
+
+### Errors during component rendering
+
+Listen to the `error` event to handle failures that occur while the Google Pay component is rendering.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  // ...
+});
+
+google.on("error", (error) => {
+  console.error("Google Pay error", error);
+});
+```
+
+## Use Google Pay with your PSP
+
+Evervault's Google Pay integration works with any PSP. When Google Pay returns a network token, use it for all payment attempts and retries directly with your PSP's network token API — no additional certificate configuration with Google or your PSP is required.
+
+Use [Relay](/relay) to decrypt the encrypted network token data before it reaches your PSP, exactly as you would for any Evervault-encrypted API call.
+
+<Tip>
+  Network token responses from Google Pay provide better security than card-only
+  responses. Prefer `allowedAuthMethods: ["CRYPTOGRAM_3DS"]` when configuring
+  your component to encourage network token responses.
+</Tip>
+
+## Customization
+
+Customise the Google Pay button appearance by passing style options when initialising the component. See the [JavaScript SDK reference](/sdks/javascript#google-pay) for all available options.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  color: "white",      // "default" | "black" | "white"
+  type: "checkout",    // "book" | "buy" | "checkout" | "donate" | "order" | "pay" | "plain" | "subscribe"
+  locale: "fr",
+  borderRadius: 5,
+  size: {
+    width: "200px",
+    height: "40px",
+  },
+  process: async (paymentMethod) => {
+    // ...
+  },
+});
+```
+
+## Configuration
+
+Control which authorization methods and card networks your merchant accepts by passing `allowedAuthMethods` and `allowedCardNetworks`. See the [JavaScript SDK reference](/sdks/javascript#google-pay) for the full list of accepted values.
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  allowedAuthMethods: ["PAN_ONLY"],
+  allowedCardNetworks: ["VISA", "MASTERCARD"],
+  process: async (paymentMethod) => {
+    // ...
+  },
+});
+```
+
+| Option | Description |
+|--------|-------------|
+| `allowedAuthMethods` | Controls how credentials are returned. `CRYPTOGRAM_3DS` returns network tokens; `PAN_ONLY` returns card data. |
+| `allowedCardNetworks` | Restricts the card networks the customer can pay with, for example `VISA` or `MASTERCARD`. |
+
+## 3D Secure
+
+Google Pay supports both encrypted (network token) and non-encrypted (PAN-only) payment responses. Network token responses include device-bound security and do not require additional authentication. Card-only responses carry a higher fraud risk and should be submitted for 3DS authentication before charging.
+
+Pass the encrypted card number from the `paymentMethod` object directly to the [Evervault 3DS API](/cards/3d-secure) to run an authentication:
+
+```javascript
+const google = evervault.ui.googlePay(transaction, {
+  process: async (paymentMethod) => {
+    if (paymentMethod.card && !paymentMethod.token) {
+      // Card-only response — run 3DS before processing
+      const tdsSession = await createThreeDSSession(paymentMethod.card.number);
+      // Mount the 3DS component and await success...
+    }
+
+    // Forward the (now authenticated) paymentMethod to your backend
+  },
+});
+```
+
+See the [3D Secure guide](/cards/3d-secure) for full integration steps.
+
+## Content Security Policy (CSP)
+
+If your site uses a Content Security Policy, add the following directives to allow the Evervault SDK to operate correctly:
+
+```text
+script-src https://js.evervault.com;
+connect-src https://keys.evervault.com https://api.evervault.com;
+frame-src https://ui-components.evervault.com;
+```
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="3D Secure" icon="shield-check" href="/cards/3d-secure">
+    Add 3DS authentication for card-only Google Pay responses to reduce fraud and
+    shift liability.
+  </Card>
+  <Card title="Apple Pay" icon="apple" href="/cards/apple-pay">
+    Add Apple Pay to your checkout alongside Google Pay.
+  </Card>
+</CardGroup>

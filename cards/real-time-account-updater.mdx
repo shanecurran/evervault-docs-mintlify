@@ -1,0 +1,205 @@
+---
+title: "Real-Time Account Updater — Live Card Update Webhooks"
+sidebarTitle: "Real-Time Updater"
+description: "Subscribe cards for asynchronous real-time account updates delivered via webhooks as soon as card details change, ensuring your card-on-file data stays current."
+---
+
+Real-Time Account Updater (RTAU) ensures you always have the latest card number and expiry date for your customers' cards. When an issuer updates a card, Evervault receives the change from the card network and immediately pushes it to your configured webhook — no polling required, no batch delays.
+
+<Note>
+  Real-Time Account Updater is currently in **Beta**. Contact [support@evervault.com](mailto:support@evervault.com) for access and pricing information.
+</Note>
+
+## Benefits of Real-Time Account Updater
+
+<CardGroup cols={2}>
+  <Card title="Improved authorisation rate" icon="chart-line">
+    Always transacting with current card details means fewer declines due to stale card numbers or expired dates.
+  </Card>
+  <Card title="Seamless customer experience" icon="user-check">
+    Customers never need to manually update their card for recurring payments — RTAU handles it automatically in the background.
+  </Card>
+  <Card title="Reduced operational overhead" icon="gear">
+    Eliminate the need to contact customers for updated card information. Free your team to focus on higher-priority work.
+  </Card>
+  <Card title="Improved customer retention" icon="heart">
+    Seamless recurring payments keep customers subscribed longer and reduce involuntary churn from failed billing.
+  </Card>
+</CardGroup>
+
+## How Real-Time Account Updater works
+
+When an issuer updates a customer's card — usually due to expiration, replacement, or re-issuance — the issuer notifies the card network. The network forwards the update to Evervault's Real-Time Account Updater service, and Evervault immediately delivers it to your registered webhook as a `real-time.card.updated` event. Your system can then replace the outdated card details with the new ones, ensuring no payment interruption. Subsequent updates for the same card arrive as they become available.
+
+## Getting started
+
+<Steps>
+
+### Subscribe a card
+
+Send the card number and expiry to the [subscriptions endpoint](https://docs.evervault.com/api#createAccountUpdaterSubscription). The `card.number` can be a plaintext card number or an Evervault-encrypted card number. Authenticate with an API key that has the `cards:subscriptions` grant.
+
+```bash
+curl 'https://api.evervault.com/payments/cards/subscriptions' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "card": {
+      "number": "ev:Tk9D:number:nTepvAI585M7lUVp:AkJ6Brzat0E7ui8DSKCSXO7AopU/+GFuBekQ6cGx7eTl:sfihK53itmHp+URxomnTITUpwQwM5nnRrnQ0qdIOUlA=:$",
+      "expiry": {
+        "month": "12",
+        "year": "28"
+      }
+    }
+  }'
+```
+
+Save the subscription `id` returned in the response — you will need it to unsubscribe the card later.
+
+### Register a webhook endpoint
+
+Register an endpoint subscribed to the `real-time.card.updated` event in the [Evervault Dashboard](https://app.evervault.com) under **Settings > Webhooks**, or via the [Webhook Endpoints API](https://docs.evervault.com/api#webhook-endpoints). Evervault delivers updates to this endpoint as they arrive from the card network.
+
+### Handle the webhook event
+
+When a card update arrives, Evervault sends a `real-time.card.updated` event to your endpoint:
+
+```json
+{
+  "id": "webhook_event_0aa6ff0fee57",
+  "type": "real-time.card.updated",
+  "data": {
+    "subscription": "aus_8da9a7fbde01",
+    "result": "new-account-number",
+    "update": {
+      "card": {
+        "number": "ev:debug:Tk9D:number:nTepvAI585M7lUVp:AkJ6Brzat0E7ui8DSKCSXO7AopU/+GFuBekQ6cGx7eTl:sfihK53itmHp+URxomnTITUpwQwM5nnRrnQ0qdIOUlA=:$",
+        "expiry": {
+          "month": "04",
+          "year": "30"
+        }
+      }
+    }
+  }
+}
+```
+
+Use the `result` field to determine what changed and what action to take in your system.
+
+</Steps>
+
+## Webhook result types
+
+The `result` field in the webhook payload describes the outcome of the update. The `update` object is only populated for `new-account-number` and `new-expiry-date` results; for all other results it is `null`.
+
+| Result | Description |
+|--------|-------------|
+| `new-account-number` | A new card number is available, returned as an Evervault-encrypted string in `update.card.number`, along with the updated expiry in `update.card.expiry`. The expiry may be the same or different. |
+| `new-expiry-date` | A new expiry date is available in `update.card.expiry`. The card number is unchanged. |
+| `account-closed` | The account is closed and should not be used for future payments. No new credentials are returned. |
+
+<Note>
+  If you need to process the encrypted card number returned in a `new-account-number` update, see [Processing encrypted card data](https://docs.evervault.com/cards/card-collection#processing-encrypted-card-data).
+</Note>
+
+## Unsubscribing a card
+
+Stop receiving updates for a card by calling the unsubscribe endpoint with the subscription `id`. Because Evervault never stores the card number, you must provide the same card number and expiry you used when subscribing. Authenticate with an API key that has the `cards:subscriptions` grant.
+
+```bash
+curl -X POST 'https://api.evervault.com/payments/cards/subscriptions/aus_8da9a7fbde01/unsubscribe' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "card": {
+      "number": "ev:Tk9D:number:nTepvAI585M7lUVp:AkJ6Brzat0E7ui8DSKCSXO7AopU/+GFuBekQ6cGx7eTl:sfihK53itmHp+URxomnTITUpwQwM5nnRrnQ0qdIOUlA=:$",
+      "expiry": {
+        "month": "12",
+        "year": "28"
+      }
+    }
+  }'
+```
+
+## Rate limits
+
+Both the subscribe and unsubscribe endpoints are rate-limited. Requests that exceed the limit return a `429` response and are not forwarded to the upstream card network. For the full rate limit policy, see [API rate limits](https://docs.evervault.com/more/faq#does-the-evervault-api-have-rate-limits).
+
+## Supported card networks
+
+Evervault supports real-time updates for **Visa** and **Mastercard** only. American Express cards cannot be registered for real-time updates at this time.
+
+<Tip>
+  For American Express cards, use [Card Account Updater](/cards/card-account-updater), which supports Visa, Mastercard, and Amex through batch processing.
+</Tip>
+
+## Testing in Sandbox
+
+Use a [Sandbox app](https://docs.evervault.com/developers/sandbox) to test the full integration without affecting live data. Sandbox apps do not receive real card network updates, so Evervault provides a simulate endpoint to trigger synthetic webhook deliveries.
+
+<Warning>
+  The simulate endpoint is only available for Sandbox apps. Calling it with a Live app returns a `403` response.
+</Warning>
+
+### Simulate an asynchronous update
+
+First, [subscribe a card](#getting-started) in your Sandbox app. Then call the [subscription simulate endpoint](https://docs.evervault.com/api#simulateAccountUpdaterSubscription) with the result type you want to test. Authenticate with an API key that has the `cards:subscriptions` grant.
+
+```bash
+curl 'https://api.evervault.com/payments/cards/subscriptions/aus_8da9a7fbde01/simulate' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "result": "new-expiry-date"
+  }'
+```
+
+Evervault delivers a `real-time.card.updated` event to your registered webhook, identical in shape to a production event. For the `new-expiry-date` simulation above, the payload looks like this:
+
+```json
+{
+  "id": "webhook_event_0aa6ff0fee57",
+  "type": "real-time.card.updated",
+  "data": {
+    "subscription": "aus_8da9a7fbde01",
+    "result": "new-expiry-date",
+    "update": {
+      "card": {
+        "expiry": {
+          "month": "07",
+          "year": "29"
+        }
+      }
+    }
+  }
+}
+```
+
+The simulate endpoint supports all results that the card networks can push asynchronously:
+
+| Result | Simulated behaviour |
+|--------|---------------------|
+| `new-account-number` | Returns an encrypted card number in `update.card.number`; simulated expiry is always 1 year in the future. |
+| `new-expiry-date` | Returns a new expiry in `update.card.expiry`; simulated expiry is always 3 years in the future. |
+| `account-closed` | Delivers a closure event with no `update` payload. |
+
+<Note>
+  When you are ready to go live, contact [support@evervault.com](mailto:support@evervault.com) to enable Real-Time Account Updater for your Live app.
+</Note>
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Card Account Updater" href="/cards/card-account-updater" icon="rotate">
+    Use batch-based Card Account Updater for Visa, Mastercard, and American Express.
+  </Card>
+  <Card title="Network Tokens" href="/cards/network-tokens" icon="shield-check">
+    Learn how to tokenize cards for secure, network-provisioned payments.
+  </Card>
+  <Card title="Insights & BIN Lookup" href="/cards/insights" icon="magnifying-glass">
+    Gain additional insights into the cardholder and the card itself.
+  </Card>
+  <Card title="Webhooks" href="/developers/webhooks" icon="webhook">
+    Learn how to register, secure, and verify Evervault webhook endpoints.
+  </Card>
+</CardGroup>

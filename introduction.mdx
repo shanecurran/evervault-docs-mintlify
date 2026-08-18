@@ -1,0 +1,82 @@
+---
+title: "Evervault: Secure Data Infrastructure for Developers"
+sidebarTitle: "Introduction"
+description: "Evervault encrypts sensitive data at the point of collection and lets you process it securely—without exposing plaintext on your infrastructure or expanding your compliance scope."
+---
+
+Evervault is a developer-first security platform for handling sensitive data. You collect data through Evervault's secure components, store the encrypted ciphertext in your own infrastructure, and use Evervault products to process or forward it—without ever touching the plaintext yourself. This architecture keeps you out of PCI DSS scope, simplifies GDPR and HIPAA compliance, and protects data even if your systems are compromised.
+
+<CardGroup cols={2}>
+  <Card title="Core Concepts" icon="lightbulb" href="/core-concepts">
+    Understand how Evervault's encryption model works and how it fits into your stack.
+  </Card>
+  <Card title="Card Collection" icon="credit-card" href="/cards/card-collection">
+    Collect and encrypt card data with a secure iframe—no PCI scope increase.
+  </Card>
+  <Card title="Relay" icon="arrows-turn-right" href="/relay">
+    Proxy requests through Evervault to encrypt or decrypt data in transit.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/overview">
+    Explore the full REST API for all Evervault products.
+  </Card>
+</CardGroup>
+
+## Core Products
+
+Evervault gives you three building blocks for secure data flows.
+
+<CardGroup cols={3}>
+  <Card title="Relay" icon="arrows-turn-right" href="/relay">
+    A configurable network proxy that encrypts or decrypts data as it passes between your app and any API.
+  </Card>
+  <Card title="Functions" icon="bolt" href="/functions">
+    Serverless secure environments that decrypt encrypted data at runtime for custom processing logic.
+  </Card>
+  <Card title="Enclaves" icon="shield-halved" href="/enclaves">
+    Deploy full Docker containers in AWS Nitro confidential computing environments with cryptographic attestation.
+  </Card>
+</CardGroup>
+
+## Cards
+
+A complete suite of products for building secure, compliant payment flows.
+
+<CardGroup cols={2}>
+  <Card title="Card Collection" icon="credit-card" href="/cards/card-collection">
+    Collect cardholder data via a secure hosted iframe.
+  </Card>
+  <Card title="3D Secure" icon="lock" href="/cards/3d-secure">
+    Add strong customer authentication and shift fraud liability.
+  </Card>
+  <Card title="Network Tokens" icon="circle-nodes" href="/cards/network-tokens">
+    Replace PANs with network-issued tokens for better authorization rates.
+  </Card>
+  <Card title="Card Account Updater" icon="rotate" href="/cards/card-account-updater">
+    Automatically keep card-on-file details current.
+  </Card>
+  <Card title="Apple Pay" icon="apple" href="/cards/apple-pay">
+    Accept Apple Pay payments with encrypted token access.
+  </Card>
+  <Card title="Google Pay" icon="google" href="/cards/google-pay">
+    Accept Google Pay payments with encrypted token access.
+  </Card>
+</CardGroup>
+
+## SDKs
+
+Evervault provides client and server SDKs for every major platform.
+
+<CardGroup cols={2}>
+  <Card title="JavaScript & React" icon="js" href="/sdks/javascript">
+    Browser SDKs for encrypting data and rendering secure UI components.
+  </Card>
+  <Card title="Node.js" icon="node-js" href="/sdks/node">
+    Server-side SDK for encryption, decryption, and Relay integration.
+  </Card>
+  <Card title="Python" icon="python" href="/sdks/python">
+    Python SDK for backend encryption and Function invocation.
+  </Card>
+  <Card title="CLI" icon="terminal" href="/sdks/cli">
+    Manage Relays, Functions, and Enclaves from the command line.
+  </Card>
+</CardGroup>

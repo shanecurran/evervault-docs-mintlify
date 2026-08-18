@@ -1,0 +1,395 @@
+---
+title: "Enclaves — Confidential Computing with AWS Nitro"
+sidebarTitle: "Enclaves"
+description: "Evervault Enclaves let you deploy Docker containers inside AWS Nitro secure enclaves with cryptographic attestation, giving you a tamper-proof compute environment."
+---
+
+Evervault Enclaves are the easiest way to build, deploy, and scale applications in a confidential computing environment. They let you migrate existing Docker-based workloads into AWS Nitro Enclaves—isolated compute environments with no persistent storage, no shell access, and cryptographic proof of exactly what code is running. Evervault abstracts away the complexity of VSock networking, TLS provisioning, and attestation, so you can focus on your application code rather than enclave infrastructure.
+
+## What is a secure enclave?
+
+A secure enclave (also called a trusted execution environment, or TEE) is a highly constrained compute environment that supports cryptographic attestation of the code it runs. Enclaves have no persistent storage, no shell access, and no network access by default. The only interface an enclave exposes is the API your service offers.
+
+**Why use one?**
+
+<CardGroup cols={2}>
+  <Card title="Tamper-proof code" icon="shield-check">
+    Attestation lets clients cryptographically verify that the enclave is running exactly the code you deployed—not a modified version.
+  </Card>
+  <Card title="Reduced attack surface" icon="lock">
+    No persistent storage and no direct shell access dramatically reduce the risk of data exposure from insiders or third-party attackers.
+  </Card>
+  <Card title="Security-conscious customers" icon="handshake">
+    Delegate security assurances to the enclave architecture so you can satisfy the most stringent customer security requirements without restructuring your development process.
+  </Card>
+  <Card title="Standard container workflow" icon="box">
+    Enclaves offer all the benefits of containerized compute while adding attestation and restricted I/O on top.
+  </Card>
+</CardGroup>
+
+## How an Evervault Enclave works
+
+Evervault Enclaves are built on AWS Nitro Enclaves—an isolated set of CPU cores on an EC2 instance accessible only over a local VSock channel from the host. Evervault extends Nitro with two processes:
+
+- **Control plane** — a daemon on the host EC2 instance that proxies incoming TLS connections to the enclave, routes outgoing network requests (enforcing your egress allowlist), and produces transaction logs.
+- **Data plane** — a sidecar inside the enclave that abstracts VSock to TCP, terminates TLS using a cert provisioned at startup, authenticates incoming requests using your Evervault API key, transparently decrypts Evervault-encrypted data before forwarding it to your process, and enables attestation within the TLS handshake.
+
+Traffic into your process is plain TCP on a loopback port—your service doesn't need to know it's running inside an enclave.
+
+## Getting started
+
+<Steps>
+  <Step title="Install the Evervault CLI">
+    ```bash
+    curl https://cli.evervault.com/v4/install -sL | sh
+    ```
+
+    You also need [Docker](https://docs.docker.com/get-docker/) installed on your machine, as the CLI performs Docker builds internally.
+
+    **Authenticate the CLI** by exporting your credentials as environment variables:
+
+    ```bash
+    export EV_API_KEY=<API_KEY>
+    export EV_APP_UUID=<APP_UUID>
+    ```
+
+    Create a scoped API key in the [Evervault Dashboard](https://app.evervault.com) to use here.
+  </Step>
+  <Step title="Prepare your Dockerfile">
+    Enclaves run any Docker image. Use the [hello-enclave](https://github.com/evervault/hello-enclave) starter if you don't have an existing service:
+
+    ```bash
+    git clone https://github.com/evervault/hello-enclave
+    cd hello-enclave
+    ```
+
+    Write your Dockerfile to use absolute paths and expose the port your service listens on:
+
+    ```dockerfile
+    FROM node:18-alpine
+
+    COPY ./index.js /index.js
+    COPY ./package.json /package.json
+
+    RUN npm install --production
+
+    EXPOSE 8008
+
+    ENTRYPOINT ["node", "/index.js"]
+    ```
+  </Step>
+  <Step title="Initialize your enclave">
+    From the directory containing your Dockerfile, run:
+
+    ```bash
+    ev enclave init \
+      --name hello-enclave \
+      --file ./Dockerfile \
+      --egress
+    ```
+
+    This creates an `enclave.toml` configuration file and registers the enclave in your Evervault app. The `--egress` flag enables outbound networking from the enclave; omit it for inbound-only workloads.
+  </Step>
+  <Step title="Build your enclave">
+    ```bash
+    ev enclave build -v --output .
+    ```
+
+    The build command converts your Dockerfile into an Enclave Image File (`.eif`)—the binary AWS Nitro runs. The first build takes approximately 2 minutes; subsequent builds are faster due to caching.
+
+    After building, the attestation measures (PCRs) are written back into `enclave.toml`:
+
+    ```toml
+    [attestation]
+    HashAlgorithm = "Sha384 { ... }"
+    PCR0 = "8576aa759528d6dc82b6a35504edf491bcf245266acb5745f7f15801e15988a..."
+    PCR1 = "bcdf05fefccaa8e55bf2c8d6dee9e79bbff31e34bf28a99aa19e6b29c37ee80..."
+    PCR2 = "4ffe3d8b0211341c9eac73abccfcfed63f694a4a84b7758e70d1941d0ac6c0a..."
+    PCR8 = "9f357c7861268d124143701d30fbd0401f4f2854db7698851c51a08bc719abe..."
+    ```
+
+    Commit `enclave.toml` to source control to track how your attestation measures change across builds.
+  </Step>
+  <Step title="Deploy your enclave">
+    ```bash
+    ev enclave deploy -v --eif-path ./enclave.eif
+    ```
+
+    The CLI tracks the deployment. Once it stabilizes, you'll see:
+
+    ```
+    Enclave deployed successfully.
+    Your Enclave is now available at https://<enclave_name>.<app_uuid>.enclave.evervault.com
+    ```
+
+    You can also build and deploy in a single command by omitting `--eif-path`.
+  </Step>
+  <Step title="Invoke your enclave">
+    Call your enclave over HTTPS like any other service:
+
+    ```bash
+    curl https://<enclave_name>.<app_uuid>.enclave.evervault.com/hello \
+      -H "API-Key: <API_KEY>"
+    ```
+
+    Any Evervault-encrypted data in the request body is decrypted automatically by the data plane before it reaches your handler.
+  </Step>
+</Steps>
+
+## Attestation
+
+Attestation lets your clients cryptographically verify that the enclave is running the exact code you deployed. Evervault embeds the attestation check inside the TLS handshake, so you cannot establish a connection to an enclave that fails attestation when using an Evervault client SDK.
+
+### PCR values
+
+PCRs (Platform Configuration Registers) are the attestation measures that identify your enclave image:
+
+| PCR | Measures |
+|---|---|
+| PCR0 | The full Enclave Image File (EIF) |
+| PCR1 | The Linux kernel and bootstrap data |
+| PCR2 | Your user application, excluding the boot ramfs |
+| PCR8 | The certificate used to sign the EIF |
+
+<Warning>
+  If your enclave is running in debug mode, all PCR values are zero. An enclave in debug mode is not attestable. Never run debug mode in production.
+</Warning>
+
+### Attesting from a client SDK
+
+Supply the PCR values from your `enclave.toml` to the SDK's attestation helper. The helper validates the PCRs on every connection before allowing any data to be sent.
+
+<CodeGroup>
+```javascript Node.js
+const Evervault = require("@evervault/sdk");
+const AttestationBindings = require("@evervault/attestation-bindings");
+
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+const enclaveHttpsAgent = await evervault.createEnclaveHttpsAgent(
+  {
+    "hello-enclave": [
+      { pcr8: "9f357c7861268d124143701d30fbd0401f4f2854db7698851c51a08bc719abe..." },
+      { pcr0: "8576aa759528d6dc82b6a35504edf491bcf245266acb5745f7f15801e15988a..." },
+    ],
+  },
+  AttestationBindings
+);
+
+const encrypted = await evervault.encrypt("sensitive data");
+
+const response = await axios.post(
+  "https://hello-enclave.my-app.enclave.evervault.com/process",
+  encrypted,
+  { httpsAgent: enclaveHttpsAgent }
+);
+```
+
+```python Python
+import evervault
+
+ev = evervault.Client(app_id="<APP_ID>", api_key="<API_KEY>")
+
+pcrs = {
+    "hello-enclave": [
+        {"pcr8": "9f357c7861268d124143701d30fbd0401f4f2854db7698851c51a08bc719abe..."},
+        {"pcr0": "8576aa759528d6dc82b6a35504edf491bcf245266acb5745f7f15801e15988a..."},
+    ]
+}
+
+https_session = ev.create_enclave_https_session(pcrs)
+
+encrypted = ev.encrypt("sensitive data")
+
+response = https_session.post(
+    "https://hello-enclave.my-app.enclave.evervault.com/process",
+    json=encrypted,
+)
+```
+</CodeGroup>
+
+You can also validate attestation measures locally using the CLI:
+
+```bash
+ev enclave attest
+```
+
+This compares the PCRs in your `enclave.toml` against those returned by the enclave's TLS handshake.
+
+### Fetching the attestation document directly
+
+The attestation document is publicly available at the well-known endpoint:
+
+```bash
+curl https://<enclave_name>.<app_uuid>.enclave.evervault.com/.well-known/attestation-doc
+```
+
+Evervault SDKs poll this endpoint in the background to detect changes resulting from new deployments.
+
+## Internal API
+
+The data plane exposes an internal API on port `9999` (loopback only) that lets your process encrypt or decrypt data and retrieve attestation documents programmatically.
+
+<Accordion title="POST /encrypt">
+Encrypt a value using your app's keys from inside the enclave:
+
+```javascript
+const { data: encryptedKey } = await axios.post(
+  "http://127.0.0.1:9999/encrypt",
+  privateKey.toString("base64")
+);
+```
+</Accordion>
+
+<Accordion title="POST /decrypt">
+Decrypt an Evervault-encrypted string. Use this when you need to decrypt data that arrives outside of a standard request (for example, during startup or when pulling files from an external source):
+
+```javascript
+const { data: plaintext } = await axios.post(
+  "http://127.0.0.1:9999/decrypt",
+  { encrypted: "ev:Tk9D:..." }
+);
+```
+
+<Note>
+  These endpoints only support strings. To decrypt files, use the [Decrypt API endpoint](/api-reference/encrypt-decrypt) or [Relay](/relay).
+</Note>
+</Accordion>
+
+<Accordion title="POST /attestation-doc">
+Fetch the attestation document with an optional challenge, nonce, and public key:
+
+```javascript
+const response = await axios.post("http://127.0.0.1:9999/attestation-doc", {
+  challenge: "abc",
+  nonce:     "123",
+  publicKey: "base64encodedkey",
+});
+```
+
+The `challenge` and `nonce` are UTF-8 encoded values; `publicKey` is base64 encoded.
+</Accordion>
+
+## Configuration reference
+
+Commit an `enclave.toml` to the root of your repository. Evervault includes it at build time, making it part of the attestation measure.
+
+```toml
+# Enclaves config version
+version = 1
+
+name       = "hello-enclave"
+uuid       = "<YOUR_ENCLAVE_UUID>"
+app_uuid   = "<APP_UUID>"
+team_uuid  = "<TEAM_UUID>"
+
+# Enable debug mode (logs available, PCRs are all zeroes — not suitable for production)
+debug = false
+
+# Require a valid Evervault API key in the `api-key` request header
+api_key_auth = true
+
+# Log HTTP transactions to the Activity screen in the dashboard (requires TLS termination)
+trx_logging = true
+
+# Expose specific headers in transaction logs (supports wildcard suffixes)
+trusted_headers = ["X-Error-*", "X-Trace-Id"]
+
+# Terminate TLS inside the enclave using a cert provisioned at startup
+# Set to false if you want to handle TLS in your own process (e.g. for mTLS)
+tls_termination = true
+
+# When TLS termination is off, prepend requests with HAProxy Proxy Protocol v2
+forward_proxy_protocol = false
+
+# Path to your Dockerfile
+dockerfile = "Dockerfile"
+
+# Enable outbound networking
+[egress]
+enabled      = true
+destinations = ["*.evervault.com"]
+
+# In-enclave healthcheck
+[healthcheck]
+path = "/health"
+port = 8081
+
+# Number of enclave replicas (use at least 2 for zero-downtime deployments)
+[scaling]
+desired_replicas = 2
+
+# Opt-in concurrent connection and TLS handshake processing
+[acceptor]
+max_concurrent_connections = 1024
+max_concurrent_handshakes  = 256
+handshake_timeout          = 10000
+
+# Port your service binds to inside the enclave
+[service]
+port = 8008
+
+# Signing key and certificate paths
+[signing]
+certPath = "~/.ev/enclaves/cert.pem"
+keyPath  = "~/.ev/enclaves/key.pem"
+```
+
+## Egress
+
+By default, enclaves have no outbound networking. Enable egress with the `--egress` flag on `ev enclave init`, or set `enabled = true` in the `[egress]` section of `enclave.toml`.
+
+Restrict outbound traffic to specific hosts using `destinations`. Requests to hosts not on the list fail during DNS lookup:
+
+```toml
+[egress]
+enabled      = true
+destinations = ["api.stripe.com", "*.my-internal-services.com"]
+```
+
+## TLS termination
+
+TLS termination is enabled by default. The data plane provisions a trusted TLS certificate at startup and terminates incoming TLS connections inside the enclave. This enables automatic field decryption, API key authentication, and transaction logging.
+
+Disable TLS termination in `enclave.toml` (`tls_termination = false`) when you need to handle TLS in your own process—for example, to perform mTLS or use a self-signed certificate. When TLS termination is disabled, configure your healthcheck to use a separate port.
+
+## Debug mode
+
+Enable debug mode during development to access logs from inside the enclave:
+
+```toml
+debug = true
+```
+
+View logs with the CLI:
+
+```bash
+ev enclave logs
+```
+
+<Warning>
+  In debug mode, PCR values are all zeroes and the enclave cannot be attested. Never run debug mode in production.
+</Warning>
+
+## Scaling
+
+Configure the number of running replicas in `enclave.toml`. Running a single replica causes downtime during deployments:
+
+```toml
+[scaling]
+desired_replicas = 2
+```
+
+To pick up updated environment variables without changing your PCRs, restart your current deployment:
+
+```bash
+ev enclave restart
+```
+
+## Reserved ports
+
+| Port | Used by |
+|---|---|
+| 9999 | Internal API |
+| 53 | Egress DNS proxy |
+| 4444 | Egress TCP proxy |

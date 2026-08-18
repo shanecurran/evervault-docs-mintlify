@@ -1,0 +1,310 @@
+---
+title: Webhook Endpoints API Reference
+sidebarTitle: Webhooks API
+description: Register, list, update, and delete webhook endpoints using the Evervault API to receive real-time event notifications for your integrations.
+---
+
+Webhook endpoints let your backend receive real-time notifications when events occur inside your Evervault app. When an event fires — for example, a network token update, a completed 3DS session, or a card account change — Evervault sends a signed POST request to your registered URL. You can register multiple endpoints per app and subscribe each one to a different set of events.
+
+Every incoming webhook request is signed with a JWT in the `X-Evervault-Signature` header. Verify this signature against Evervault's public JWKS at `https://api.evervault.com/jwks/webhooks.json` before processing the event. See the [Webhooks guide](https://docs.evervault.com/developers/webhooks) for a full verification example.
+
+<Note>
+  Evervault uses exponential back-off to retry failed deliveries for up to 5 days. Respond with a `2XX` status code as quickly as possible to acknowledge receipt — offload heavy processing to a background job.
+</Note>
+
+---
+
+## POST /webhook-endpoints
+
+Registers a new webhook endpoint.
+
+### Request body
+
+<ParamField body="url" type="string" required>
+  The HTTPS URL Evervault will POST events to.
+</ParamField>
+
+<ParamField body="events" type="string[]" required>
+  The list of event types to subscribe to. Use `"*"` to subscribe to all current and future events.
+
+  See [Event types](#event-types) below for the full list of supported values.
+</ParamField>
+
+### Response
+
+<ResponseField name="id" type="string">
+  A unique identifier for the webhook endpoint.
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  The registered URL.
+</ResponseField>
+
+<ResponseField name="events" type="string[]">
+  The list of subscribed event types.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the endpoint was created.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="number | null">
+  Unix timestamp in milliseconds when the endpoint was last updated.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/webhook-endpoints \
+  -X POST \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://api.mycompany.com/webhooks/evervault",
+    "events": [
+      "payments.network-token.updated",
+      "payments.3ds-session.success",
+      "payments.3ds-session.failure",
+      "payments.card.updated"
+    ]
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "id": "whe_01hx5a3b2c1d",
+  "url": "https://api.mycompany.com/webhooks/evervault",
+  "events": [
+    "payments.network-token.updated",
+    "payments.3ds-session.success",
+    "payments.3ds-session.failure",
+    "payments.card.updated"
+  ],
+  "createdAt": 1711633194688,
+  "updatedAt": null
+}
+```
+
+---
+
+## GET /webhook-endpoints
+
+Lists all webhook endpoints registered for the current app. Results are paginated.
+
+### Query parameters
+
+<ParamField query="limit" type="integer">
+  The maximum number of endpoints to return. Defaults to `10`.
+</ParamField>
+
+<ParamField query="startingAfter" type="string">
+  The ID of the last endpoint from the previous page, used for cursor-based pagination.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  An array of webhook endpoint objects (same shape as the create response).
+</ResponseField>
+
+<ResponseField name="hasMore" type="boolean">
+  `true` if there are additional endpoints beyond this page.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://api.evervault.com/webhook-endpoints?limit=20" \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## GET /webhook-endpoints/:id
+
+Retrieves a single webhook endpoint by its ID.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `whe_...` identifier of the endpoint to retrieve.
+</ParamField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/webhook-endpoints/whe_01hx5a3b2c1d \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## PUT /webhook-endpoints/:id
+
+Updates the subscribed events for an existing webhook endpoint. The `events` array replaces the entire current subscription — include all event types you want to remain subscribed to.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `whe_...` identifier of the endpoint to update.
+</ParamField>
+
+### Request body
+
+<ParamField body="events" type="string[]" required>
+  The complete new list of event types to subscribe to.
+</ParamField>
+
+### Response
+
+Returns the updated endpoint object.
+
+### Example
+
+```bash
+curl https://api.evervault.com/webhook-endpoints/whe_01hx5a3b2c1d \
+  -X PUT \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "events": [
+      "payments.network-token.updated",
+      "payments.card.updated",
+      "function.run.completed"
+    ]
+  }'
+```
+
+---
+
+## DELETE /webhook-endpoints/:id
+
+Deletes a webhook endpoint. Evervault immediately stops sending events to the registered URL.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The `whe_...` identifier of the endpoint to delete.
+</ParamField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/webhook-endpoints/whe_01hx5a3b2c1d \
+  -X DELETE \
+  -u "app_52345:ev_prod_abc123"
+```
+
+---
+
+## Event types
+
+Subscribe to one or more of the following event type strings when registering or updating an endpoint.
+
+<Tabs>
+  <Tab title="Payments">
+    | Event | Triggered when |
+    | ----- | -------------- |
+    | `payments.network-token.updated` | A network token's number, expiry, card details, or status changes. |
+    | `payments.card.updated` | A registered card receives an account update from the card network. |
+    | `real-time.card.updated` | The card networks push a real-time update for a subscribed card account. |
+    | `payments.3ds-session.success` | A 3DS authentication session completes successfully. |
+    | `payments.3ds-session.failure` | A 3DS authentication session fails. |
+    | `payments.merchant.updated` | A Merchant record is updated (e.g. enrollment status changes). |
+    | `payments.pre-chargeback-alert.received` | A new pre-chargeback alert is received for your app. |
+    | `payments.pre-chargeback-enrolment-status.updated` | A pre-chargeback enrolment's status changes. |
+    | `payments.intelligent-retries.signal` | An Intelligent Retries signal is triggered. |
+  </Tab>
+  <Tab title="Functions">
+    | Event | Triggered when |
+    | ----- | -------------- |
+    | `function.run.completed` | An asynchronous Function run finishes (success or failure). |
+    | `function.deployment.started` | A Function deployment begins. |
+    | `function.deployment.updated` | A Function deployment status changes. |
+    | `function.deployment.finished` | A Function deployment finishes. |
+  </Tab>
+  <Tab title="Enclaves">
+    | Event | Triggered when |
+    | ----- | -------------- |
+    | `enclave.deployment.started` | An Enclave deployment begins. |
+    | `enclave.deployment.updated` | An Enclave deployment status changes. |
+    | `enclave.deployment.finished` | An Enclave deployment finishes. |
+  </Tab>
+  <Tab title="Other">
+    | Event | Triggered when |
+    | ----- | -------------- |
+    | `audit-log.event` | Something changes inside your team or app (settings, API keys, etc.). |
+    | `*` | All current and future events. |
+  </Tab>
+</Tabs>
+
+---
+
+## Webhook event object structure
+
+Every event Evervault sends to your endpoint has the same envelope structure:
+
+```json
+{
+  "id": "evt_01hx5a3b2c1d",
+  "type": "payments.network-token.updated",
+  "data": {
+    // Event-specific payload
+  },
+  "createdAt": 1711633194688
+}
+```
+
+<ResponseField name="id" type="string">
+  A unique identifier for the event. Use this to deduplicate deliveries — Evervault may occasionally deliver the same event more than once.
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  The event type string (see the table above).
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The event payload. The shape depends on the event type — for example, `payments.card.updated` contains the full updated Card object.
+</ResponseField>
+
+<ResponseField name="createdAt" type="number">
+  Unix timestamp in milliseconds when the event was created.
+</ResponseField>
+
+---
+
+## Verifying webhook signatures
+
+Every webhook request includes a JWT in the `X-Evervault-Signature` header. The JWT contains a SHA-256 hash of the request body and the endpoint URL, signed with ES256 using Evervault's private key.
+
+Verify the signature using Evervault's public JWKS:
+
+```javascript
+const { createRemoteJWKSet, jwtVerify } = require("jose");
+const crypto = require("crypto");
+
+async function verifyWebhook(req) {
+  const jwt = req.headers["x-evervault-signature"];
+  const bodyHash = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(req.body))
+    .digest("base64");
+  const endpointUrl = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+
+  const JWKS = createRemoteJWKSet(
+    new URL("https://api.evervault.com/jwks/webhooks.json")
+  );
+
+  const { payload } = await jwtVerify(jwt, JWKS);
+
+  if (payload.bodySha256 !== bodyHash || payload.endpointUrl !== endpointUrl) {
+    throw new Error("Webhook signature verification failed");
+  }
+}
+```
+
+<Tip>
+  Cache the JWKS response rather than fetching it on every request. The key set changes infrequently, and caching reduces latency and avoids unnecessary outbound calls.
+</Tip>

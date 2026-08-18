@@ -1,0 +1,158 @@
+---
+title: "Card Reveal — Safely Display Encrypted Card Numbers"
+sidebarTitle: "Card Reveal"
+description: "Show encrypted cardholder data to your users in plaintext using Evervault's Card Reveal component—a secure iframe that never exposes the data to your frontend."
+---
+
+Card Reveal lets you display a stored, encrypted card number to your users without ever exposing the plaintext data to your frontend application. The component renders inside a sandboxed iframe served from Evervault's PCI-compliant infrastructure, so the decrypted value never touches your origin.
+
+## How Card Reveal works
+
+When a user needs to see their card number, the Reveal component makes a request — from inside the Evervault iframe — to your backend through an Evervault Relay. The Relay decrypts the response on the way back and delivers the plaintext exclusively to the iframe. Your application only ever handles encrypted values; it receives no reference to the decrypted number.
+
+## Getting started
+
+<Steps>
+
+### Create an endpoint that returns encrypted card data
+
+Build a JSON endpoint on your backend that returns the stored encrypted card data. The endpoint must return **encrypted** values, not plaintext. Your backend must also authenticate the request and confirm that the caller is authorised to view the card — Evervault has no knowledge of your user model.
+
+```json
+// GET https://your-api.com/cards/:id
+{
+  "card": {
+    "number": "ev:debug:Tk9D:number:mqrANWE1KMapRVCX:A8Gse2iNxLKy8WLnBDkqtkt+TTSaJFNyc+R/toYd2d8n:FUM5vwjOIrHI+3Jk7QnVCUpHVS0aZQC80ih/wpHtR2o=:$",
+    "cvv": "ev:debug:Tk9D:number:YG1KlyImadEc/qJz:A7odbz+iMRub/WHEO9bwLI5tig+nJ12aKCfWHtMU87rJ:/g1rhC8GeaGyWbM1Y0kaT45IKw==:$",
+    "expiry": "09/28"
+  }
+}
+```
+
+<Warning>
+  Treat this endpoint with the same access controls you'd apply to any sensitive resource. Always verify that the authenticated caller is authorised to access the specific card being requested before returning data.
+</Warning>
+
+### Set CORS headers on your endpoint
+
+The Reveal component iframe makes cross-origin requests from `https://ui-components.evervault.com`. Add the following CORS headers so the browser allows the request:
+
+```text
+Access-Control-Allow-Methods: POST, GET
+Access-Control-Allow-Origin: https://ui-components.evervault.com
+```
+
+### Configure a Relay for your endpoint
+
+Reveal only accepts requests made through an Evervault Relay domain. Create a new [Relay](https://docs.evervault.com/relay) pointing at your endpoint, and configure it to **decrypt on response**. When the iframe calls your Relay URL, the Relay forwards the request to your backend and decrypts the encrypted fields in the response before returning them to the iframe.
+
+<Tip>
+  You can find full Relay setup instructions in the [Relay documentation](https://docs.evervault.com/relay). Configure the response decryption rule to target the JSON fields that contain encrypted card data.
+</Tip>
+
+### Install the Evervault JavaScript SDK
+
+The Evervault JS SDK must be loaded directly from the Evervault CDN — it cannot be bundled with your application or self-hosted.
+
+<Tabs>
+  <Tab title="CDN (script tag)">
+    Add the following script tag to the `<head>` of your HTML:
+
+    ```html
+    <script src="https://js.evervault.com/v2"></script>
+    ```
+
+    Then initialise the SDK with your Team ID and App ID from the [Evervault Dashboard](https://app.evervault.com):
+
+    ```javascript
+    const evervault = new Evervault("<TEAM_ID>", "<APP_ID>");
+    ```
+  </Tab>
+  <Tab title="npm (@evervault/js)">
+    Install the `@evervault/js` package, which handles CDN loading and provides TypeScript definitions:
+
+    ```bash
+    npm install @evervault/js
+    ```
+
+    ```javascript
+    import { loadEvervault } from "@evervault/js";
+
+    const evervault = loadEvervault("<TEAM_ID>", "<APP_ID>");
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  Your Team ID and App ID are available in the [Evervault Dashboard](https://app.evervault.com) under your app settings.
+</Note>
+
+### Create and mount a Reveal component
+
+Construct a `Request` object pointing at your Relay URL, then pass it to `evervault.reveal()`. Use the `text` method to bind a specific JSON path from the decrypted response, then mount the text instance to a DOM element. Each mounted text renders as a separate iframe.
+
+```javascript
+// Construct a request to your Relay endpoint
+const request = new Request("https://your-relay-domain.com/cards/:id", {
+  method: "GET",
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+const reveal = evervault.reveal(request);
+
+// Display the card.number field, formatted in groups of four
+const text = reveal.text("$.card.number", {
+  format: {
+    regex: /(.{4})/g,
+    replace: "$1 ",
+  },
+});
+
+text.mount(".card");
+```
+
+The JSON path uses [JSONPath syntax](https://goessner.net/articles/JsonPath/). `$.card.number` resolves to the `number` key inside the `card` object in the decrypted response.
+
+</Steps>
+
+## Styling
+
+You can customise the Reveal component to match your application's design by passing a `theme` option with a `styles` object when creating each text instance. Styles use a CSS-in-JS format and are injected into the iframe.
+
+```javascript
+const text = reveal.text("$.card.number", {
+  theme: {
+    styles: {
+      ":root": {
+        "color-scheme": "dark",
+      },
+      body: {
+        fontSize: 14,
+        color: "white",
+        fontFamily: "monospace",
+      },
+    },
+  },
+});
+```
+
+Any valid CSS property can be set on `body` or other selectors. Because styles are injected into the iframe, they cannot affect or be affected by your application's global styles.
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Card Collection" href="/cards/card-collection" icon="credit-card">
+    Learn how to securely collect cardholder data using the Evervault UI components.
+  </Card>
+  <Card title="Network Tokens" href="/cards/network-tokens" icon="shield-check">
+    Learn how to use Network Tokens to enhance your payment security.
+  </Card>
+  <Card title="JavaScript SDK" href="/sdks/javascript#reveal" icon="code">
+    Explore all Reveal configuration options in the JavaScript SDK reference.
+  </Card>
+  <Card title="Relay" href="/relay" icon="arrow-right-arrow-left">
+    Learn how to configure a Relay to proxy and decrypt traffic.
+  </Card>
+</CardGroup>

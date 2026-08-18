@@ -1,0 +1,491 @@
+---
+title: "Pre-Chargeback Alerts — Resolve Disputes Before They Escalate"
+sidebarTitle: "Pre-Chargeback Alerts"
+description: "Receive pre-chargeback alerts from Visa (Verifi RDR) and Mastercard/Amex/Discover (Ethoca) when customers dispute a transaction, giving you time to resolve it before a formal chargeback."
+---
+
+Pre-chargeback alerts notify you the moment a cardholder raises a dispute with their issuer, giving you a window to resolve it before it escalates to a formal chargeback. Keeping your chargeback ratio low protects your standing with card networks like Visa and Mastercard and avoids associated fines and program enrolment.
+
+<Note>
+  Pre-Chargeback Alerts are currently in **Beta** and are subject to change. Contact [support@evervault.com](mailto:support@evervault.com) for access.
+</Note>
+
+## Alert types
+
+Evervault integrates with two alert networks, each covering different card schemes:
+
+<CardGroup cols={2}>
+  <Card title="Verifi RDR (Rapid Dispute Resolution)" icon="bolt">
+    Primarily covers **Visa** transactions. Evervault automatically processes a refund on your behalf before a chargeback is filed — no manual action required. Optionally configure [amount-based refund rules](#verifi-rdr-refund-rules) per merchant to control which alerts are automatically refunded.
+  </Card>
+  <Card title="Ethoca Alerts" icon="bell">
+    Covers **Mastercard**, and some **American Express** and **Discover** transactions. Unlike Verifi RDR, Ethoca alerts require you to take action — such as issuing a refund through your PSP — and then update the alert via the API to notify Ethoca and stop the chargeback.
+  </Card>
+</CardGroup>
+
+You can enrol a merchant in one or both networks at the same time.
+
+## How it works
+
+Pre-chargeback alerts are configured per merchant through the [Merchants API](/api-reference/network-tokens). When Evervault receives an alert from one of the networks, it creates an alert record you can retrieve and respond to via the API. Subscribe to [webhooks](#webhooks) to receive notifications in real time without polling.
+
+## Enable alerts for a merchant
+
+<Steps>
+
+### Enable for a new merchant
+
+Include a `preChargebackAlerts` object in the body of `POST /payments/merchants`. At least one of `ethocaAlert` or `verifiRdr` must be provided.
+
+```bash
+curl -X POST 'https://api.evervault.com/payments/merchants' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "name": "Example Store",
+    "website": "https://example.com",
+    "categoryCode": "5411",
+    "business": {
+      "legalName": "Example Store Ltd",
+      "address": {
+        "line1": "123 Main Street",
+        "city": "Dublin",
+        "postalCode": "D01 AB12",
+        "country": "IE"
+      }
+    },
+    "preChargebackAlerts": {
+      "ethocaAlert": {
+        "descriptors": [
+          { "descriptor": "EXAMPLE STORE", "matchType": "STARTS_WITH" }
+        ]
+      },
+      "verifiRdr": {
+        "bin": "424242",
+        "caid": "123456789012345"
+      }
+    }
+  }'
+```
+
+**Ethoca configuration:** Each `descriptor` matches the statement descriptor on the cardholder's statement. `matchType` must be `STARTS_WITH` or `EXACT_MATCH`. Each descriptor must be 1–100 printable ASCII characters, and you can supply at most 50 descriptors. An empty `descriptors` array is rejected with a `400`.
+
+**Verifi RDR configuration:** Provide either both a `bin` (6 digits) and `caid` (exactly 15 alphanumeric characters), or a list of `arns` (each exactly 23 digits). `bin` and `caid` must always be supplied together. You can supply at most 50 ARNs.
+
+### Enable for an existing merchant
+
+Use `PATCH /payments/merchants/{merchant_id}` and include a `preChargebackAlerts` object with at least one of `ethocaAlert` or `verifiRdr`. The `enabled` field defaults to `true` and can be omitted.
+
+```bash
+curl -X PATCH 'https://api.evervault.com/payments/merchants/{merchant_id}' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "preChargebackAlerts": {
+      "ethocaAlert": {
+        "descriptors": [
+          { "descriptor": "EXAMPLE STORE", "matchType": "EXACT_MATCH" }
+        ]
+      }
+    }
+  }'
+```
+
+The response includes the merchant's current enrolment status:
+
+```json
+{
+  "id": "{merchant_id}",
+  "name": "Example Store",
+  "preChargebackAlerts": {
+    "enrolments": [
+      {
+        "type": "ETHOCA_ALERT",
+        "status": "PENDING",
+        "ethocaAlert": {
+          "descriptors": [
+            { "descriptor": "EXAMPLE STORE", "matchType": "EXACT_MATCH", "status": "PENDING" }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+### Monitor enrolment status
+
+It typically takes **2–10 days** to start receiving alerts after enrolment — this is a limitation of the Verifi RDR and Ethoca networks. Poll the merchant's `enrolments[].status` field, or subscribe to the [`payments.pre-chargeback-enrolment-status.updated`](#enrolment-configuration-updated) webhook event to track transitions without polling.
+
+</Steps>
+
+### Enrolment statuses
+
+| Status | Description |
+|--------|-------------|
+| `PENDING` | Enrolment has been submitted and is awaiting activation from the alert network. Typically takes 2–10 days. |
+| `ACTIVE` | Enrolment is active and the merchant can receive alerts. |
+| `ACTION_REQUIRED` | Enrolment needs attention — usually an Ethoca descriptor that is too generic or already in use. The Evervault support team will reach out. |
+| `CANCELLED` | Enrolment has been cancelled. The merchant will no longer receive alerts for this network. |
+
+<Note>
+  For Ethoca enrolments, descriptors are validated asynchronously. If a descriptor is too generic or already in use across Ethoca's network, the enrolment moves to `ACTION_REQUIRED` and the Evervault support team will contact you to agree on an alternative. This typically takes 1–2 business days.
+</Note>
+
+---
+
+## Retrieving alerts
+
+### List alerts
+
+`GET /payments/pre-chargeback-alerts/alerts` returns a paginated list of alerts for your app.
+
+```bash
+curl 'https://api.evervault.com/payments/pre-chargeback-alerts/alerts?status=ACTION_REQUIRED&merchantId={merchant_id}' \
+  -u '<app_id>:<api_key>'
+```
+
+Supported query parameters:
+
+| Parameter | Description |
+|-----------|-------------|
+| `status` | Filter by `ACTION_REQUIRED`, `RESOLVED`, or `INVALID`. |
+| `merchantId` | Filter by Evervault merchant ID. |
+| `alertReceivedAtGte` | Return alerts received on or after this ISO 8601 timestamp (inclusive). |
+| `alertReceivedAtLte` | Return alerts received on or before this ISO 8601 timestamp (inclusive). Must be ≥ `alertReceivedAtGte` when both are provided. |
+| `sort` | Sort order: `-alertReceivedAt` (newest first, default), `alertReceivedAt`, `-actionRequiredDeadline`, or `actionRequiredDeadline`. |
+| `limit` | Number of results per page (1–1000). |
+| `offset` | Pagination offset. |
+
+The response is a paginated object with an `items` array and a `count`:
+
+```json
+{
+  "items": [ ],
+  "count": 1
+}
+```
+
+### Get a single alert
+
+```bash
+curl 'https://api.evervault.com/payments/pre-chargeback-alerts/alerts/{chargeback_alert_id}' \
+  -u '<app_id>:<api_key>'
+```
+
+---
+
+## Responding to alerts
+
+### Verifi RDR alerts
+
+Verifi RDR alerts are **resolved automatically**. They arrive with a status of `RESOLVED` or `INVALID` and do not require any action from you. The `transactionRefundOutcome` field reflects whether Evervault processed a refund.
+
+If the merchant has [refund rules](#verifi-rdr-refund-rules) configured, Evervault evaluates the disputed amount against those rules before processing a refund. Alerts that do not match are not refunded and are not billed.
+
+### Ethoca alerts
+
+<Warning>
+  Refunding the customer through your PSP alone is **not enough** to prevent a chargeback for Ethoca alerts. You must also call the PATCH endpoint to notify Ethoca. An unactioned alert provides no protection — the chargeback proceeds regardless of whether you issued a refund.
+</Warning>
+
+For Ethoca alerts in `ACTION_REQUIRED` status, take action with your PSP first — for example, issuing a refund. Use the `transactionStatementDescriptor` and `transactionAcquirerReferenceNumber` fields to identify the transaction with your PSP. Then call the PATCH endpoint to record the action and notify Ethoca:
+
+```bash
+curl -X PATCH 'https://api.evervault.com/payments/pre-chargeback-alerts/alerts/{chargeback_alert_id}' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "action": "REFUND",
+    "note": "Refund issued via PSP before deadline"
+  }'
+```
+
+Valid `action` values:
+
+| Action | Description |
+|--------|-------------|
+| `REFUND` | You have refunded the customer. |
+| `CANCEL` | You have cancelled or dismissed the alert. |
+| `REFUND_AND_CANCEL` | You have both refunded the customer and cancelled the subscription or order. |
+| `ACCEPT_DISPUTE` | You are accepting the chargeback (equivalent to dismissing the alert without action). |
+
+<Warning>
+  Pay close attention to `actionRequiredDeadline`. If you do not act before this ISO 8601 timestamp, the chargeback proceeds regardless of whether you later issue a refund.
+</Warning>
+
+Once you submit an action, the alert moves to `RESOLVED` status and cannot be updated again.
+
+---
+
+## Verifi RDR refund rules
+
+Refund rules let you control which Verifi RDR alerts Evervault automatically refunds. Rules only affect Verifi RDR alert processing — they have no effect on Ethoca alerts.
+
+By default, when a merchant has no rules, **all** incoming Verifi alerts are refunded. Once you create a rule, Evervault evaluates the disputed transaction amount against it. Alerts that match are refunded as usual; alerts that do not match are neither refunded nor billed.
+
+<Note>
+  A merchant can have **at most one rule** at a time. To change the threshold, update the existing rule rather than deleting and recreating it.
+</Note>
+
+### Rule object
+
+```json
+{
+  "id": "{rule_id}",
+  "type": "AMOUNT",
+  "outcome": "REFUND",
+  "parameters": {
+    "operator": "LESS_THAN_OR_EQUAL",
+    "currencyCode": "USD",
+    "amountInCents": 5000
+  },
+  "createdAt": "2025-02-11T10:30:00Z"
+}
+```
+
+`parameters.operator` must be one of: `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`, `EQUAL`, or `NOT_EQUAL`. Only USD transaction amounts are supported — convert non-USD thresholds to USD before setting the rule.
+
+### Create a rule
+
+The merchant must already be enrolled in Verifi RDR. Returns `201` with the created rule.
+
+```bash
+curl -X POST 'https://api.evervault.com/payments/pre-chargeback-alerts/merchants/{merchant_id}/rules' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "type": "AMOUNT",
+    "parameters": {
+      "operator": "LESS_THAN_OR_EQUAL",
+      "currencyCode": "USD",
+      "amountInCents": 5000
+    }
+  }'
+```
+
+This example automatically refunds Verifi alerts where the disputed amount is $50.00 USD or less. Alerts above that threshold are not refunded.
+
+### Update a rule
+
+A rule's `type` cannot be changed — only its `parameters`. The `parameters` object is replaced entirely, not merged, so always send the complete object. Returns `200` with the updated rule.
+
+```bash
+curl -X PATCH 'https://api.evervault.com/payments/pre-chargeback-alerts/merchants/{merchant_id}/rules/{rule_id}' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "parameters": {
+      "operator": "LESS_THAN_OR_EQUAL",
+      "currencyCode": "USD",
+      "amountInCents": 10000
+    }
+  }'
+```
+
+### List rules
+
+Returns a JSON array of rules for the merchant. Because a merchant has at most one rule, this array contains zero or one item.
+
+```bash
+curl 'https://api.evervault.com/payments/pre-chargeback-alerts/merchants/{merchant_id}/rules' \
+  -u '<app_id>:<api_key>'
+```
+
+### Get a rule
+
+```bash
+curl 'https://api.evervault.com/payments/pre-chargeback-alerts/merchants/{merchant_id}/rules/{rule_id}' \
+  -u '<app_id>:<api_key>'
+```
+
+### Delete a rule
+
+Deleting a rule restores the default behaviour: all Verifi alerts for that merchant are refunded. Returns `204 No Content` on success.
+
+```bash
+curl -X DELETE 'https://api.evervault.com/payments/pre-chargeback-alerts/merchants/{merchant_id}/rules/{rule_id}' \
+  -u '<app_id>:<api_key>'
+```
+
+<Note>
+  Delete is not idempotent — retrying a successful delete returns `404`, not `204`.
+</Note>
+
+---
+
+## Webhooks
+
+Subscribe to webhook events to receive real-time notifications instead of polling the API. Pre-chargeback alerts supports two event types.
+
+Register your endpoint in the [Evervault Dashboard](https://app.evervault.com) under **Settings > Webhooks** and subscribe to the events you need. See the [Webhooks documentation](https://docs.evervault.com/developers/webhooks) for full setup instructions including how to secure your endpoint.
+
+<Info>
+  Webhook events may be delivered more than once in rare cases. Use the `id` field on the event object to deduplicate. Duplicate alert webhook events are only charged once.
+</Info>
+
+### Alert received
+
+**Event type:** `payments.pre-chargeback-alert.received`
+
+Fires whenever Evervault receives a new alert for your app. The `data` field contains the full alert object.
+
+```json
+{
+  "id": "{event_id}",
+  "type": "payments.pre-chargeback-alert.received",
+  "data": {
+    "id": "{chargeback_alert_id}",
+    "merchantId": "{merchant_id}",
+    "alertType": "ETHOCA_ALERT",
+    "status": "ACTION_REQUIRED",
+    "transactionAmountInCents": 4999,
+    "transactionCurrencyCode": "USD",
+    "transactionAuthorizedAt": "2025-02-10T10:30:00Z",
+    "actionRequiredDeadline": "2025-02-17T10:30:00Z",
+    "transactionAcquirerReferenceNumber": "74027012345678901234567",
+    "transactionStatementDescriptor": "EXAMPLE STORE",
+    "card": {
+      "bin": "424242",
+      "lastFour": "4242",
+      "brand": "VISA",
+      "issuer": "Example Bank"
+    },
+    "createdAt": "2025-02-11T10:30:00Z"
+  },
+  "createdAt": "2025-02-11T10:30:00Z"
+}
+```
+
+### Enrolment configuration updated
+
+**Event type:** `payments.pre-chargeback-enrolment-status.updated`
+
+Fires when an enrolment's status changes — for example when a network activates the enrolment or flags a descriptor for review. Use this event to track enrolment transitions without polling the Merchants API.
+
+```json
+{
+  "id": "{event_id}",
+  "type": "payments.pre-chargeback-enrolment-status.updated",
+  "data": {
+    "id": "{chargeback_alerts_enrolment_id}",
+    "merchantId": "{merchant_id}",
+    "type": "ETHOCA_ALERT",
+    "oldStatus": "PENDING",
+    "status": "ACTIVE",
+    "updatedAt": "2025-02-11T10:30:00Z"
+  },
+  "createdAt": "2025-02-11T10:30:00Z"
+}
+```
+
+Here is an example Express handler that processes both event types:
+
+```javascript
+app.post("/evervault", (req, res) => {
+  const event = req.body;
+
+  switch (event.type) {
+    case "payments.pre-chargeback-alert.received": {
+      const alert = event.data;
+
+      if (
+        alert.alertType === "ETHOCA_ALERT" &&
+        alert.status === "ACTION_REQUIRED"
+      ) {
+        // Resolve with your PSP, then PATCH the alert via the Evervault API
+      }
+      break;
+    }
+    case "payments.pre-chargeback-enrolment-status.updated": {
+      const configuration = event.data;
+
+      if (configuration.status === "ACTIVE") {
+        // Enrolment is live — the merchant can now receive alerts
+      } else if (configuration.status === "ACTION_REQUIRED") {
+        // Enrolment needs attention (usually an Ethoca descriptor issue)
+      }
+      break;
+    }
+  }
+
+  res.status(200).send({ success: true });
+});
+```
+
+---
+
+## Testing in Sandbox
+
+Use a [Sandbox app](https://docs.evervault.com/developers/sandbox) to simulate incoming alerts without waiting for a real cardholder dispute. The simulate endpoint is useful for testing your webhook handler and alert-processing logic end to end.
+
+<Warning>
+  The simulate endpoint is only available for Sandbox apps. Calling it with a Live app returns a `403` response.
+</Warning>
+
+```bash
+curl -X POST 'https://api.evervault.com/payments/pre-chargeback-alerts/simulate-alert' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "merchantId": "{merchant_id}",
+    "status": "ACTION_REQUIRED",
+    "cardScheme": "MASTERCARD",
+    "amountInCents": 4999,
+    "currencyCode": "USD"
+  }'
+```
+
+The `merchantId` is required and must belong to a merchant already enrolled in pre-chargeback alerts. All other fields are optional. The endpoint returns a simulated alert object with a `201` status.
+
+Optional field constraints:
+
+| Field | Constraints |
+|-------|-------------|
+| `status` | `ACTION_REQUIRED`, `RESOLVED`, or `INVALID` |
+| `cardScheme` | `VISA`, `MASTERCARD`, `MAESTRO`, `AMEX`, `DISCOVER`, `JCB`, `DINERS_CLUB`, `UNIONPAY`, `RUPAY`, `INTERAC`, `MIR`, or `OTHER` |
+| `amountInCents` | Must be a positive integer |
+| `currencyCode` | Must be a valid ISO 4217 code |
+| `transactionRefundOutcome` | `REFUNDED` or `NOT_REFUNDED` — only when `status` is `RESOLVED` |
+| `transactionAcquirerReferenceNumber` | Must be exactly 23 characters |
+| `transactionAuthorizationCode` | Must be exactly 6 characters |
+
+---
+
+## Disabling alerts
+
+To disable pre-chargeback alerts for a merchant, set `preChargebackAlerts.enabled` to `false`:
+
+```bash
+curl -X PATCH 'https://api.evervault.com/payments/merchants/{merchant_id}' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "preChargebackAlerts": {
+      "enabled": false
+    }
+  }'
+```
+
+<Note>
+  If the merchant is already actively receiving alerts, the unenrolment process is manual and takes a few working days to complete. The merchant will continue to receive alerts during this window.
+</Note>
+
+---
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Card Account Updater" href="/cards/card-account-updater" icon="rotate">
+    Automatically keep card-on-file details up to date to reduce payment failures.
+  </Card>
+  <Card title="Insights & BIN Lookup" href="/cards/insights" icon="magnifying-glass">
+    Run verification checks and retrieve card metadata for smarter fraud detection.
+  </Card>
+  <Card title="Webhooks" href="/developers/webhooks" icon="webhook">
+    Learn how to register, secure, and verify Evervault webhook endpoints.
+  </Card>
+  <Card title="Merchants API" href="/api-reference/network-tokens" icon="building">
+    Explore the full Merchants API reference for creating and managing merchant records.
+  </Card>
+</CardGroup>

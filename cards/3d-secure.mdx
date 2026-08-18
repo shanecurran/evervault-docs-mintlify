@@ -1,0 +1,357 @@
+---
+title: "3D Secure Authentication for Fraud Prevention"
+sidebarTitle: "3D Secure"
+description: "Add 3D Secure authentication to your payment flows with Evervault's built-in 3DS server to reduce fraud, shift liability, and comply with PSD2/SCA requirements."
+---
+
+3D Secure (3DS) is an online payment authentication protocol that adds an extra verification step between your customer and their card issuer before a transaction is authorised. When a cardholder initiates a purchase, 3DS challenges them to prove their identity — typically via a one-time passcode, biometric check, or static password — significantly reducing the risk of fraud and giving merchants a clear liability-shift mechanism for chargebacks.
+
+Evervault runs its own 3DS server from scratch. You get a clean, straightforward API that hides the complexity of the underlying protocol, works with any payment service provider (PSP), and gives you full control over your authentication flows.
+
+## Benefits of 3D Secure
+
+<CardGroup cols={3}>
+  <Card title="Reduced fraud" icon="shield">
+    The additional authentication step ensures the person using the card online
+    is the legitimate cardholder, dramatically cutting unauthorised transactions.
+  </Card>
+  <Card title="Liability shift" icon="arrow-right-arrow-left">
+    When a 3DS-authenticated transaction turns out to be fraudulent, chargeback
+    liability moves from you to the card issuer — protecting your revenue.
+  </Card>
+  <Card title="Regulatory compliance" icon="scale-balanced">
+    3DS satisfies PSD2 Strong Customer Authentication (SCA) requirements in
+    Europe and other regional mandates, keeping you on the right side of
+    regulators.
+  </Card>
+</CardGroup>
+
+## How 3D Secure works
+
+A standard 3DS challenge flow involves three parties — the merchant, the card network, and the card issuer:
+
+<Steps>
+
+### Payment initiation
+
+The customer enters their card details on your checkout page. Your system detects that the card is enrolled in 3D Secure and triggers the authentication process.
+
+### Issuer challenge
+
+The customer is redirected to (or shown a modal from) a page hosted by their card issuer. They authenticate using a method the issuer supports: a one-time passcode via SMS, biometric authentication, or a static password.
+
+### Process payment
+
+If authentication succeeds, you process the transaction with the liability-shift credentials provided by the issuer. If authentication fails or is abandoned, the transaction is declined.
+
+</Steps>
+
+<Note>
+  3DS also supports **frictionless flows** where the issuer decides the
+  transaction is low-risk and approves it silently, with no challenge shown to
+  the customer. Frictionless flows maintain liability shift and provide the best
+  user experience.
+</Note>
+
+## Get started with 3D Secure
+
+Start by creating a [Sandbox app](https://app.evervault.com) to test without affecting live data. When you are ready to go live, [contact support](mailto:support@evervault.com) to enable 3DS on your production app.
+
+<Note>
+  Acquirer details are not required in Sandbox mode. You must [configure
+  acquirer details](#configuring-acquirer-details) before moving to production.
+</Note>
+
+<Steps>
+
+### Create a 3DS session
+
+Call the [create session](/api-reference/3d-secure) endpoint from your **backend** with the card details, merchant information, and payment details. Pass the returned session ID to your frontend.
+
+Provide the card as an Evervault-encrypted value from [Card Collection](/cards/card-collection), as a network token, or as plaintext.
+
+```javascript
+const response = await fetch("https://api.evervault.com/payments/3ds-sessions", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic <credentials>",
+  },
+  body: JSON.stringify({
+    card: {
+      number: "4242424242424242",
+      expiry: {
+        month: "05",
+        year: "25",
+      },
+    },
+    merchant: {
+      name: "Ollivanders Wand Shop",
+      website: "https://www.ollivanders.co.uk",
+      categoryCode: "5945",
+      country: "ie",
+    },
+    payment: {
+      type: "one-off",
+      amount: 1000,
+      currency: "eur",
+    },
+  }),
+});
+
+const session = await response.json();
+// session.id → "tds_visa_5a9a7b0a574c"
+```
+
+### Run the session on your frontend
+
+Install the JavaScript SDK on your page and initialise it with your Team ID and App ID.
+
+<CodeGroup>
+
+```html CDN
+<script src="https://js.evervault.com/v2"></script>
+```
+
+```bash npm
+npm install @evervault/js
+```
+
+</CodeGroup>
+
+<CodeGroup>
+
+```javascript CDN
+const evervault = new Evervault("<TEAM_ID>", "<APP_ID>");
+```
+
+```javascript npm
+import { loadEvervault } from "@evervault/js";
+
+const evervault = loadEvervault("<TEAM_ID>", "<APP_ID>");
+```
+
+</CodeGroup>
+
+Pass the session ID you received from your backend to `evervault.ui.threeDSecure`, then call `.mount()` to open the 3DS modal. Subscribe to `success` and `failure` events to drive the rest of your checkout flow — both callbacks fire regardless of whether the authentication was a frictionless flow or a challenge.
+
+```javascript
+const evervault = new Evervault("{{TEAM_ID}}", "{{APP_ID}}");
+const threeDSecure = evervault.ui.threeDSecure("tds_visa_5a9a7b0a574c");
+
+threeDSecure.on("success", () => {
+  // Authentication complete — finalise the payment
+});
+
+threeDSecure.on("failure", () => {
+  // Authentication failed — prompt the user to retry or use another card
+});
+
+threeDSecure.mount();
+```
+
+### Retrieve and forward authentication credentials
+
+After the authentication completes, call the [retrieve session](/api-reference/3d-secure) endpoint from your backend to get the ECI value and cryptogram. Pass these directly to your payment gateway or PSP to ensure the transaction is processed with liability shift.
+
+```javascript
+const response = await fetch(
+  "https://api.evervault.com/payments/3ds-sessions/tds_visa_5a9a7b0a574c",
+  {
+    headers: {
+      Authorization: "Basic <credentials>",
+    },
+  }
+);
+
+const session = await response.json();
+
+console.log(session.cryptogram);
+// MTIzNDU2Nzg5MDA5ODc2NTQzMjE=
+
+console.log(session.eci);
+// { "value": "05", "descriptor": "fully-authenticated", "liabilityShift": true }
+```
+
+Some downstream partners also require one or more of the following protocol-level transaction identifiers:
+
+- `threeDSServer.transactionIdentifier`
+- `directoryServer.transactionIdentifier`
+- `accessControlServer.transactionIdentifier`
+
+These are specific to the 3DS protocol and are not always required — check with your PSP.
+
+</Steps>
+
+## Configuring acquirer details
+
+Acquirer details identify the acquiring bank behind your merchant account for each card network (Visa, Mastercard, etc.). Evervault passes this information automatically when creating 3DS sessions in production.
+
+Configure acquirers in the [Dashboard](https://app.evervault.com/app/payments/acquirers) or via the [API](/api-reference/3d-secure). Set a default acquirer for each card network; Evervault will use the correct configuration based on the card being authenticated. Configurations are app-specific, so configure them separately for staging and production.
+
+When you create a 3DS session, Evervault resolves acquirer details in this order:
+
+1. An `acquirer` object included directly in the request
+2. An acquirer configuration ID included in the `acquirer` field
+3. The default acquirer configuration for the detected card network
+4. If none of the above resolve, session creation fails
+
+### Request template for acquiring info
+
+Use the following message to request acquirer details from your PSP:
+
+```text
+Hi,
+
+We're currently integrating Evervault as our 3D-Secure (3DS) Server provider
+and need to collect some information related to our merchant account to unblock
+our integration. Could you please provide the following details for each network
+we're set up with? There should be different acquirer BIN values for each of
+Visa, Mastercard, Discover, and American Express.
+
+- Merchant ID (MID): Our merchant account number/merchant ID.
+- Acquirer BIN: The numeric identifier you've received from each card network to
+  represent the underlying acquiring bank. These should be 6–10 digits in length.
+- Merchant Name: The official name you have on file for us.
+- Merchant Category Code (MCC): Our four-digit business classification assigned
+  by the card networks.
+
+Thank you!
+```
+
+## Test cards
+
+Use the following test cards in Sandbox mode to simulate different authentication scenarios. Any valid expiry date and CVC can be used.
+
+### Challenge flow
+
+These cards display a 3DS challenge to the customer.
+
+| Card number | Brand |
+|-------------|-------|
+| `4242 4242 4242 4242` | Visa |
+| `5555 5555 5555 4444` | Mastercard |
+| `3714 4963 5398 431` | American Express |
+| `6011 1111 1111 1117` | Discover |
+| `3622 720627 1667` | Diners Club |
+
+### Successful frictionless flow
+
+These cards result in a successful silent authentication — no challenge is shown.
+
+| Card number | Brand |
+|-------------|-------|
+| `4111 1101 1663 8870` | Visa |
+| `5555 5501 3065 9057` | Mastercard |
+| `3782 8224 6310 005` | American Express |
+| `6011 0009 3838 5477` | Discover |
+| `3622 720638 3827` | Diners Club |
+
+### Failed frictionless flow
+
+These cards fail frictionless authentication. No challenge is shown.
+
+| Card number | Brand |
+|-------------|-------|
+| `4111 1117 3897 3695` | Visa |
+| `5555 5504 8784 7545` | Mastercard |
+| `3782 8224 6310 013` | American Express |
+| `6011 0009 3838 3100` | Discover |
+| `3622 720638 3835` | Diners Club |
+
+### Attempted authentication
+
+The ACS cannot authenticate the transaction; the card network stands in and accepts liability shift without a challenge.
+
+| Card number | Brand |
+|-------------|-------|
+| `4111 1101 4848 6405` | Visa |
+| `5555 5588 2481 5604` | Mastercard |
+| `3782 8224 6310 021` | American Express |
+| `6011 0009 3838 7572` | Discover |
+| `3622 720638 3850` | Diners Club |
+
+### Card not enrolled
+
+The card is not enrolled in 3D Secure. Authentication fails silently with no challenge.
+
+| Card number | Brand |
+|-------------|-------|
+| `4111 1101 4848 6413` | Visa |
+| `5555 5588 2481 5612` | Mastercard |
+| `3782 8224 6310 047` | American Express |
+| `6011 0009 3838 6491` | Discover |
+| `3622 720638 3868` | Diners Club |
+
+## Alternative configurations
+
+### Using `failOnChallenge`
+
+By default, Evervault presents a challenge to the customer whenever the issuer requests one. If you want to avoid challenges entirely — for example to keep your checkout fully frictionless — set `failOnChallenge: true` when initialising the `ThreeDSecure` component. When the issuer requests a challenge, Evervault automatically fails the session instead of showing it.
+
+```javascript
+const tds = evervault.ui.threeDSecure("tds_visa_5a9a7b0a574c", {
+  failOnChallenge: true,
+});
+```
+
+<Warning>
+  The challenge flow is **required** for EU transactions under PSD2/SCA.
+  Frictionless-only 3DS is not supported by EU-issued cards, so
+  `failOnChallenge` will increase decline rates for EU cardholders.
+</Warning>
+
+### Using a page redirect
+
+If you cannot use the Evervault JavaScript SDK, you can load the 3DS challenge via a full-page redirect, an `<iframe>`, or a mobile web view. Append the following query parameters to the hosted URL:
+
+```text
+https://3ds.evervault.com/?team=<TEAM>&app=<APP>&session=<SESSION_ID>&redirect=<CALLBACK_URL>
+```
+
+| Parameter | Description |
+|-----------|-------------|
+| `team` | Your Team ID from the [Dashboard](https://app.evervault.com) |
+| `app` | Your App ID from the [Dashboard](https://app.evervault.com) |
+| `session` | The 3DS session ID returned by the create session API |
+| `redirect` | The URL to redirect to once authentication completes. Deep links are supported for mobile apps. |
+
+Once authentication finishes, the browser redirects to your callback URL with `status` and `session` appended as query parameters. For example:
+
+```
+https://3ds-redirect.testmerchant.com/?status=success&session=tds_abc123
+```
+
+Status values are `success`, `failure`, or `error`.
+
+<Note>
+  Redirects add friction to the customer experience compared to the SDK modal.
+  Evervault recommends using the JavaScript SDK wherever possible.
+</Note>
+
+## 3DS Requestor Initiated (3RI) transactions
+
+3RI transactions let you run a 3DS authentication for a merchant-initiated payment (such as a subscription charge) without the cardholder being present. Like standard MITs, 3RIs are frictionless — there is no challenge — but they can still result in liability shift and may improve acceptance rates compared to standard MITs.
+
+To create a 3RI, first complete a standard 3DS session with the cardholder and save the session ID. When you later need to charge the customer without them present, create a new session with:
+
+- `initiator.type` set to `merchant`
+- `initiator.initialSession` set to the original session ID (or a `threeDSServerTransactionID` from that session)
+- `payment.type` set to `recurring` or `installment`
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Network Tokens" icon="credit-card" href="/cards/network-tokens">
+    Enhance payment security further by replacing PANs with Visa and Mastercard
+    network tokens.
+  </Card>
+  <Card
+    title="Card Account Updater"
+    icon="rotate"
+    href="/cards/card-account-updater"
+  >
+    Keep stored card details current automatically when cards are renewed or
+    replaced.
+  </Card>
+</CardGroup>

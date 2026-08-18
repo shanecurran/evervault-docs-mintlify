@@ -1,0 +1,189 @@
+---
+title: "Fingerprint — Retrieve Metadata from Encrypted Values"
+sidebarTitle: "Fingerprint"
+description: "The Evervault Fingerprint API returns metadata about any encrypted value—such as card brand, last four digits, or BIN—without decrypting the underlying data."
+---
+
+The Fingerprint API lets you retrieve metadata about an encrypted value without ever decrypting it. Pass an encrypted card token and receive back the card brand, last four digits, BIN, funding type, issuing country, and more—all without the plaintext card number leaving the Evervault encryption boundary. This is useful for displaying card details in a UI, routing transactions by card brand, detecting duplicate card submissions, and filtering by card characteristics before processing.
+
+## Why use Fingerprint?
+
+<CardGroup cols={2}>
+  <Card title="Display card details without decrypting" icon="eye">
+    Show your customer the last four digits and card brand on a confirmation screen without handling the plaintext PAN in your application.
+  </Card>
+  <Card title="Route by card brand" icon="arrow-right-arrow-left">
+    Select the correct payment processor or apply card-specific fees based on whether the card is Visa, Mastercard, Amex, and so on—all using encrypted tokens.
+  </Card>
+  <Card title="Detect duplicate cards" icon="copy">
+    Each encrypted value includes a stable `fingerprint` field you can use to detect when the same underlying card is submitted twice, even across different encryption events.
+  </Card>
+  <Card title="Pre-filter before processing" icon="filter">
+    Check funding type, country, or 3DS support before routing to a processor or triggering additional verification steps.
+  </Card>
+</CardGroup>
+
+## API endpoint
+
+```
+POST https://api.evervault.com/fingerprint
+```
+
+Authenticate using HTTP Basic Auth with your app ID as the username and your API key as the password.
+
+### Request
+
+<ParamField body="token" type="string" required>
+  The Evervault-encrypted value to retrieve metadata for. This is typically an encrypted card number produced by the [Card component](/cards/card-collection) or your server-side SDK.
+</ParamField>
+
+**Example request:**
+
+```javascript JavaScript
+const response = await fetch("https://api.evervault.com/fingerprint", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic " + btoa("<app_id>:<api_key>"),
+  },
+  body: JSON.stringify({
+    token:
+      "ev:debug:Tk9D:HBpzdbFWXbX/N2cC:AyjMY/SKO49SlkXcDPtCGs+DxnUn/F8/lAtajCYZ/xT7:KV7AUn9vJJkZDtL8PKdOc8Y11yTL2vZQasFuHqM=:$",
+  }),
+});
+
+const data = await response.json();
+```
+
+```python Python
+import requests
+import base64
+
+credentials = base64.b64encode(b"<app_id>:<api_key>").decode()
+
+response = requests.post(
+    "https://api.evervault.com/fingerprint",
+    headers={
+        "Content-Type": "application/json",
+        "Authorization": f"Basic {credentials}",
+    },
+    json={
+        "token": "ev:debug:Tk9D:HBpzdbFWXbX/N2cC:AyjMY/SKO49SlkXcDPtCGs+DxnUn/F8/lAtajCYZ/xT7:KV7AUn9vJJkZDtL8PKdOc8Y11yTL2vZQasFuHqM=:$"
+    },
+)
+
+data = response.json()
+```
+
+```bash cURL
+curl -X POST https://api.evervault.com/fingerprint \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Basic $(echo -n '<app_id>:<api_key>' | base64)" \
+  -d '{
+    "token": "ev:debug:Tk9D:HBpzdbFWXbX/N2cC:AyjMY/SKO49SlkXcDPtCGs+DxnUn/F8/lAtajCYZ/xT7:KV7AUn9vJJkZDtL8PKdOc8Y11yTL2vZQasFuHqM=:$"
+  }'
+```
+
+### Response
+
+**Example response:**
+
+```json
+{
+  "type": "string",
+  "category": "card-number",
+  "encryptedAt": 1700067122000,
+  "role": null,
+  "fingerprint": "u0ljSwrqhhUv7GykyCHB/A2bgVGXq06fnG9bOI27Sbg/tAOz3myr5zsfbasEWuMLiH6jZayu3AHGfiB7l+Bbjg",
+  "metadata": {
+    "bin": "424242",
+    "lastFour": "4242",
+    "brand": "visa",
+    "funding": "debit",
+    "segment": "consumer",
+    "country": "gb",
+    "currency": "gbp",
+    "issuer": "Gringotts Wizarding Bank and Trust Company"
+  }
+}
+```
+
+<ResponseField name="type" type="string">
+  The data type of the encrypted value. Always `"string"` for encrypted card numbers.
+</ResponseField>
+
+<ResponseField name="category" type="string">
+  The detected category of the encrypted value. For encrypted card numbers this is `"card-number"`.
+</ResponseField>
+
+<ResponseField name="encryptedAt" type="number">
+  Unix timestamp (milliseconds) recording when the value was encrypted.
+</ResponseField>
+
+<ResponseField name="role" type="string | null">
+  The role associated with the encrypted value, if any. `null` when no role is assigned.
+</ResponseField>
+
+<ResponseField name="fingerprint" type="string">
+  A stable, unique identifier for the underlying plaintext value. Use this field to detect whether the same card number has been submitted more than once—even if the encrypted tokens differ between submissions.
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Card-specific metadata derived from the encrypted value without decrypting the PAN.
+
+  <ResponseField name="metadata.bin" type="string">
+    The first 6 or 8 digits of the card number (the Bank Identification Number).
+  </ResponseField>
+
+  <ResponseField name="metadata.lastFour" type="string">
+    The last four digits of the card number.
+  </ResponseField>
+
+  <ResponseField name="metadata.brand" type="string">
+    The card network brand (e.g., `"visa"`, `"mastercard"`, `"amex"`).
+  </ResponseField>
+
+  <ResponseField name="metadata.funding" type="string">
+    The funding type of the card (e.g., `"debit"`, `"credit"`, `"prepaid"`).
+  </ResponseField>
+
+  <ResponseField name="metadata.segment" type="string">
+    The primary market or usage category of the card (e.g., `"consumer"`, `"corporate"`).
+  </ResponseField>
+
+  <ResponseField name="metadata.country" type="string">
+    ISO 3166-1 alpha-2 country code for the country where the card was issued (e.g., `"gb"`, `"us"`).
+  </ResponseField>
+
+  <ResponseField name="metadata.currency" type="string">
+    The ISO 4217 currency code associated with the card (e.g., `"gbp"`, `"usd"`).
+  </ResponseField>
+
+  <ResponseField name="metadata.issuer" type="string">
+    The name of the financial institution that issued the card.
+  </ResponseField>
+</ResponseField>
+
+## Fingerprint vs. BIN Lookup
+
+The Fingerprint API operates on a single encrypted card token. If you need metadata for a BIN range rather than a specific encrypted card, use the [BIN Lookup](/cards/insights) API instead.
+
+| Metadata | Fingerprint API | BIN Lookup |
+|---|---|---|
+| Unique card fingerprint | ✓ | — |
+| BIN (first 6–8 digits) | ✓ | ✓ |
+| Last four digits | ✓ | — |
+| Card brand | ✓ | ✓ |
+| Funding type | ✓ | ✓ |
+| Card segment | ✓ | ✓ |
+| Issuing country | ✓ | ✓ |
+| Card currency | ✓ | ✓ |
+| Issuer name | ✓ | ✓ |
+| Product name | — | ✓ |
+| Fast funds support | — | ✓ |
+| Match precision | — | ✓ |
+| 3D Secure details | — | ✓ |
+
+<Note>
+  The Fingerprint API is available in [sandbox apps](/developers/sandbox). Encrypted tokens created in a sandbox app can only be fingerprinted within that same sandbox app.
+</Note>

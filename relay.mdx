@@ -1,0 +1,366 @@
+---
+title: "Relay — Encrypt and Decrypt Data in Transit"
+sidebarTitle: "Relay"
+description: "Relay is a configurable network proxy that encrypts or decrypts sensitive data as requests flow between your app and any destination API or service."
+---
+
+Relay is a network proxy that encrypts and decrypts sensitive data in transit between a client and a destination server. It works with your own APIs and third-party services, and requires minimal changes to your existing code. You route requests through a Relay-provisioned domain instead of calling the destination directly, and Relay handles encryption or decryption transparently as the data passes through.
+
+## How Relay works
+
+<Tabs>
+  <Tab title="Outbound (decrypt)">
+    Use outbound Relay when your backend holds encrypted data and needs to forward it to a third-party API in plaintext. The most common example is charging a stored encrypted card through a payment processor.
+
+    1. Your customer enters card details into the [Card component](/cards/card-collection). The data is encrypted inside the iframe before it reaches your application.
+    2. Your backend receives and stores the encrypted card information safely.
+    3. When you're ready to charge the card, send the request through your Relay domain rather than directly to the payment processor.
+    4. Relay detects the encrypted fields and decrypts them in transit.
+    5. Your payment processor receives the plaintext card data, processes the transaction, and the response flows back through Relay.
+
+    Evervault does not inspect or store the response from your payment processor. You can optionally configure Relay to encrypt sensitive fields in the response before it reaches your server.
+  </Tab>
+  <Tab title="Inbound (encrypt)">
+    Use inbound Relay when data arrives from an external source—such as a card issuer or partner API—and you want it encrypted before it touches your server. Configure a route with an **encrypt on response** action, and any matching fields in the upstream response are encrypted as they pass through Relay.
+  </Tab>
+  <Tab title="Outbound (reveal)">
+    Use this mode together with the [Reveal component](/cards/reveal) to display encrypted card details in a browser. Relay decrypts the card data on the way out so the Reveal iframe can render it. Your backend never handles the plaintext.
+  </Tab>
+</Tabs>
+
+<Note>
+  Encrypt and decrypt actions are tied to your app keys. Data encrypted in a [sandbox app](/developers/sandbox) can only be decrypted by that same app. You cannot mix sandbox and production keys.
+</Note>
+
+## Getting started
+
+<Steps>
+  <Step title="Create a relay">
+    Open the [Relays section](https://app.evervault.com/app/relays) in the dashboard and click **Create Relay**. Enter the base destination URL (for example, `api.stripe.com`) and create the relay.
+
+    Evervault provisions a unique domain for your relay that looks like `your-destination-url.relay.evervault.app`. Send requests to this domain instead of calling the destination directly.
+  </Step>
+  <Step title="Configure a route">
+    Click **+ Add Route** and set a path (for example, `/v1/charges`). Routes define which requests Relay acts on and what it does to them. You can have multiple routes per relay—each with different paths, actions, and field selectors.
+
+    Set the **action** on the route:
+    - **Decrypt on request** — your backend sends encrypted data to a third-party API and Relay decrypts it in transit.
+    - **Encrypt on request** — Relay encrypts fields before they reach the destination.
+    - **Decrypt on response** — used with the [Reveal component](/cards/reveal) to surface plaintext card details to a browser.
+    - **Encrypt on response** — encrypt fields returned by a third party, such as a card issuer returning PANs, before they reach your server.
+  </Step>
+  <Step title="Select fields">
+    Choose the content type (JSON, form data, headers, XML, or files) and specify which fields to act on. See [Selecting fields](#selecting-fields) below for selector syntax.
+  </Step>
+  <Step title="Send requests through your relay">
+    Replace the destination hostname in your requests with your relay domain. Everything else—headers, authentication, body—stays the same.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST https://your-destination-url.relay.evervault.app/v1/charges \
+      -H "Content-Type: application/json" \
+      -H "Authorization: Bearer sk_live_..." \
+      -d '{
+        "amount": 2000,
+        "currency": "usd",
+        "source": "ev:QkTC:LUZWpxaiu16W1DJT:AnzlRtDd/kWFWuOsQH+HE0oqZHKCYZst+yZAQAFVBiXh:xsbavmwYTzgtKFWEcA8o9eMT+9olCFYKkTOtyFX158IrXn+G8MAtALr0pZrxBh0:$"
+      }'
+    ```
+
+    ```javascript Node.js
+    const response = await fetch(
+      "https://your-destination-url.relay.evervault.app/v1/charges",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer sk_live_...",
+        },
+        body: JSON.stringify({
+          amount: 2000,
+          currency: "usd",
+          source: encryptedCardToken,
+        }),
+      }
+    );
+    ```
+
+    ```python Python
+    import requests
+
+    response = requests.post(
+        "https://your-destination-url.relay.evervault.app/v1/charges",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer sk_live_...",
+        },
+        json={
+            "amount": 2000,
+            "currency": "usd",
+            "source": encrypted_card_token,
+        },
+    )
+    ```
+    </CodeGroup>
+
+    Relay decrypts the encrypted token in transit. The destination receives the plaintext value.
+  </Step>
+</Steps>
+
+## Path matching
+
+Routes apply only to requests whose URL path matches the configured path pattern. Paths support wildcards for dynamic segments.
+
+| Pattern | Matches |
+|---|---|
+| `/` | Requests to the root path |
+| `/checkout` | Requests to `/checkout` exactly |
+| `/patients/*/reports` | Dynamic segments, e.g. `/patients/42/reports` |
+| `/**` | All requests |
+
+## Selecting fields
+
+Field selectors tell Relay which parts of a request or response to encrypt or decrypt. Configure selectors per content type.
+
+### JSON
+
+Use [JSONPath](https://goessner.net/articles/JsonPath/) to target fields in a JSON body. The content type must be `application/json` (or any subtype whose suffix is `json`).
+
+<Warning>
+  The selected JSON value must contain only an encrypted string. If the field contains mixed content such as `"card: ev:...abc$"` (encrypted text inside a longer string), decryption fails.
+</Warning>
+
+| Selector | Matches |
+|---|---|
+| `$.name` | The top-level `name` field |
+| `$.card.number` | The `number` field nested inside `card` |
+| `$.address.*` | All fields inside the `address` object |
+| `$.patients.*.name` | The `name` field across all entries in `patients` |
+| `$.patients[?(@.country == 'IE')].name` | `name` for all patients where `country` equals `IE` |
+| `$..*` | Every field in the entire JSON object |
+
+### Form data
+
+Form fields are matched by name. The content type must be `application/x-www-form-urlencoded` or `multipart/form-data`. Global wildcards (`*`) are supported; nested wildcards are not.
+
+| Selector | Matches |
+|---|---|
+| `card[number]` | The `card[number]` field |
+| `card[cvc]` | The `card[cvc]` field |
+| `*` | All fields |
+
+<Tip>
+  A `*` decrypt selector on form data also decrypts Evervault-encrypted files arriving as octet-streams, including file parts in `multipart/form-data`. Plain, non-encrypted files pass through untouched.
+</Tip>
+
+### Files
+
+Relay can encrypt and decrypt files in `multipart` and `form-data` requests. Encrypted files are forwarded with their original filename intact; only the file bytes are encrypted. The per-request limit is 25 MB.
+
+| Selector | Matches |
+|---|---|
+| `passport-scan` | Files with the name `passport-scan` |
+| `*` | All files |
+
+### Headers
+
+Headers are matched by name (case-insensitive). If a matched header contains multiple encrypted strings, each is decrypted individually.
+
+| Selector | Matches |
+|---|---|
+| `Authorization` | The `Authorization` header |
+| `*` | All headers |
+
+### XML
+
+Configure your route for JSON content type and use JSONPath selectors to target XML elements. To encrypt or decrypt XML attributes, use advanced JSONPath selectors.
+
+| Selector | Matches |
+|---|---|
+| `$.company.revenue` | The `revenue` element |
+| `$.company.departments.*.employees.employee.salary` | `salary` for every employee across all departments |
+| `$.company.departments.department.*['@name']` | The `name` attribute on each `department` element |
+
+## Authentication
+
+API key authentication adds an extra layer of security to your relay. When enabled, every request must include a valid Evervault API key in the `X-Evervault-Api-Key` header and your app ID in the `X-Evervault-App-Id` header.
+
+Enable authentication in the [Evervault Dashboard](https://app.evervault.com) by going to **Authentication settings** for your relay.
+
+<Warning>
+  Enable API key authentication on any relay configured to decrypt data. Without it, anyone who discovers your relay URL can trigger decryption requests. When using Relay with a third-party API, authentication ensures only your application can initiate decryption.
+</Warning>
+
+<Note>
+  Some flows—such as the Card Reveal iframe fetching plaintext card details—deliver decrypted data directly to a client. In these cases, your backend endpoint is the only place where access control is enforced. Authenticate the request and verify that the caller is authorized before the response is returned.
+</Note>
+
+## Custom domains
+
+Each relay is provisioned with a unique `relay.evervault.app` domain. To use your own domain, add a CNAME record pointing to `custom-dns.relay.evervault.app` and an ownership validation TXT record on `_ev-custom-domain.<your-domain>`. Configure custom domains in the dashboard under **Relay → Settings → Domains**.
+
+DNS propagation can take a few minutes to 24 hours depending on your provider and TTL settings.
+
+## Managing relay configuration with the CLI
+
+The Evervault CLI lets you create, configure, and deploy relays from the command line—useful for version-controlling your relay configuration.
+
+<Steps>
+  <Step title="Create a relay and generate relay.json">
+    ```bash
+    ev relay create
+    ```
+    This creates the relay in your app and writes a `relay.json` configuration file to your working directory.
+  </Step>
+  <Step title="Edit relay.json">
+    The `relay.json` file captures your relay's full configuration as code. Check it into source control to track changes.
+
+    ```json
+    {
+      "id": "relay_destination_de582ef10c16",
+      "app": "app_ddfbbn7n841e",
+      "destinationDomain": "example.com",
+      "evervaultDomain": "example-com-app-relay.evervault.app",
+      "encryptEmptyStrings": true,
+      "authentication": null,
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/checkout",
+          "request": [
+            {
+              "action": "decrypt",
+              "selections": [
+                {
+                  "type": "json",
+                  "selector": "$.card.number"
+                },
+                {
+                  "type": "json",
+                  "selector": "$.card.cvc"
+                }
+              ]
+            }
+          ],
+          "response": [
+            {
+              "action": "encrypt",
+              "selections": [
+                {
+                  "type": "json",
+                  "selector": "$..*"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+    ```
+  </Step>
+  <Step title="Deploy your configuration">
+    ```bash
+    ev relay deploy
+    ```
+    Pass `--file` to point to a specific configuration file if it isn't named `relay.json`.
+  </Step>
+</Steps>
+
+## Alternative configurations
+
+### mTLS
+
+mTLS (mutual TLS) lets Relay authenticate with the destination server using a client certificate, adding an extra layer of transport security between Relay and the downstream service. This is only required when the destination mandates client certificate authentication—most integrations don't need it.
+
+mTLS must be enabled by Evervault. Contact [support@evervault.com](mailto:support@evervault.com) to request it for your relay.
+
+### Forward proxy mode
+
+Forward proxy mode lets you route traffic through Relay without changing the destination hostname in your code—useful when a third-party library manages the hostname internally. It requires installing the Relay certificate chain and configuring your client to use Relay as an HTTP CONNECT proxy.
+
+<Steps>
+  <Step title="Install the Relay certificate chain">
+    Download the certificate from [ca.evervault.com](https://ca.evervault.com) and add it to your server's trust store.
+  </Step>
+  <Step title="Configure your HTTP client">
+    Set up an HTTP tunnel in your language of choice. In Node.js, use the Evervault Node.js SDK's `createRelayHttpsAgent()` method. In JVM-based languages, use the `http.proxyHost` VM configuration.
+  </Step>
+  <Step title="Provide proxy credentials">
+    Authenticate with Relay using basic auth—your app ID as the username and your API key as the password—either in the initial `CONNECT` request or via the `Proxy-Authorization` header on the proxied request.
+  </Step>
+</Steps>
+
+Test forward proxy mode with cURL:
+
+```bash
+curl -x https://relay.evervault.com -U your_app_id:your_api_key https://example.com/foo -kv
+```
+
+<Note>
+  Relay only proxies requests to hosts you have explicitly configured as relays in your app. It cannot be used as a generic forward proxy.
+</Note>
+
+## Limits
+
+| Description | Limit |
+|---|---|
+| Max payload size | 5 MB |
+| Max file size | 25 MB |
+| Max chunked transfer size | 700 KB |
+| Connection timeout | 120 s |
+
+Contact [support@evervault.com](mailto:support@evervault.com) if your application requires higher limits.
+
+## Error handling
+
+Errors originating from within Relay include an `X-Evervault-Error-Code` response header and a body with `Content-Type: application/problem+json`:
+
+```json
+{
+  "code": "error-code",
+  "title": "Human-readable title",
+  "detail": "Longer description of what went wrong",
+  "status": 400
+}
+```
+
+<Accordion title="Error code reference">
+
+| Code | Description |
+|---|---|
+| `subdomain-not-found` | The relay domain doesn't exist. Check that you've entered the subdomain correctly and that the relay is configured in your app. |
+| `request-timeout` | The destination took too long to respond. Verify the target URL is correct and consider implementing retry logic. |
+| `service-unavailable` | The destination refused the connection. Verify the target host is healthy and implement retry behavior. |
+| `unsupported-content-type-in-response` | Relay is configured to encrypt a response but received a content type it can't handle. Relay only encrypts JSON, XML, and `multipart/form-data` responses. |
+| `proxy-auth-failed` | The provided API key is invalid. Verify you're using the correct API key. |
+| `content-length-required` | The `Content-Length` header is missing or not a number. |
+| `invalid-request` | An invalid hostname was provided in forward proxy mode. |
+| `forbidden` | The API key doesn't have sufficient permissions. Review the grants on your API key. |
+| `payload-too-large` | The request exceeds the size limit (25 MB for multipart, 5 MB for all other types). |
+| `invalid-content-type` | The `Content-Type` header is malformed. |
+| `internal-server-error` | An unexpected error occurred in Relay. Retry in a few moments. |
+| `decrypt/forbidden` | A data policy prevented decryption. Check your data policy configuration. |
+| `no-hostname-in-request` | A CONNECT request arrived with no hostname in forward proxy mode. |
+| `relay-not-found` | No relay was found for the provided domain. Verify your domain and relay configuration. |
+| `encrypt/pre-encrypted-data` | Encrypted data was found in an unexpected location (e.g., in a request header or an inbound payload field that wasn't targeted for encryption). |
+| `proxy-error` | An unexpected networking error occurred communicating with the downstream service. Confirm the service is reachable without Relay and that any IP allowlist requirements are met. |
+| `http-connect-not-allowed` | A CONNECT request arrived but the relay is not in forward proxy mode. |
+| `bad-request` | The server cannot process the request due to a client-side issue. |
+| `proxy-authentication-required` | A relay with authentication enabled was called without valid credentials. |
+
+</Accordion>
+
+## Alerts
+
+Set up Slack or webhook alerts for relay errors in the dashboard under **Relay → Alerts → Add Alert**. Webhook payloads include:
+
+- `relayUuid` — the unique identifier for your relay
+- `teamUuid` — your team identifier
+- `errorMessage` — a description of what went wrong
+- `evMessage` — where in Relay the error occurred
+- `activityLink` — a direct link to the failed transaction in the dashboard
+- `timestamp` — when the error occurred
+- `errorType` — the relay error code
+- `statusCode` — the HTTP status code
+- `statusGroup` — `4XX`, `5XX`, or `ERR`
+- `inboundDomain` — your relay domain

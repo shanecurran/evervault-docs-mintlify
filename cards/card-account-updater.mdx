@@ -1,0 +1,194 @@
+---
+title: "Card Account Updater — Keep Card Details Current Automatically"
+sidebarTitle: "Account Updater"
+description: "Evervault Card Account Updater automatically syncs card-on-file details from card issuers so you always have the latest card information for recurring billing."
+---
+
+Card Account Updater (CAU) is a service offered by major card networks that automatically updates card-on-file details when a customer's card is reissued, expires, or is replaced. Rather than waiting for a failed transaction or asking your customer to re-enter their card details, Evervault retrieves the updated information directly from the issuer and delivers it to you through a webhook.
+
+## Benefits of Card Account Updater
+
+<CardGroup cols={2}>
+  <Card title="Improved authorisation rate" icon="chart-line">
+    Transactions are less likely to be declined due to outdated card details, leading to higher authorisation rates.
+  </Card>
+  <Card title="Seamless customer experience" icon="user-check">
+    Customers no longer need to manually update their card for recurring payments or card-on-file transactions.
+  </Card>
+  <Card title="Reduced operational overhead" icon="gear">
+    Automated updates eliminate the need to contact customers for new card details, reducing administrative overhead.
+  </Card>
+  <Card title="Improved customer retention" icon="heart">
+    Seamless recurring payments mean customers complete payments at a higher rate and stay subscribed for longer.
+  </Card>
+</CardGroup>
+
+## How Card Account Updater works
+
+When an issuer updates a customer's card — due to expiration, replacement, or re-issuance — the issuer sends the new details to the card network. The network forwards those updates through the Card Account Updater service, and Evervault delivers them to you via a webhook. Your system then replaces the old card details with the new ones. Any card updated through this process is automatically re-registered for future updates.
+
+<Note>
+  Card registration is idempotent on card number. If you register the same card number with a different expiry date, Evervault updates the stored expiry on the existing Card object rather than creating a new one.
+</Note>
+
+## Getting started
+
+<Steps>
+
+### Register a card
+
+Send a card number and expiry date to the [register card](https://docs.evervault.com/api#registerCard) endpoint. CAU uses the registered card to request updates from the card network on your behalf.
+
+```bash
+curl 'https://api.evervault.com/payments/cards' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "number": "4242424242424242",
+    "expiry": {
+      "month": "09",
+      "year": "26"
+    }
+  }'
+```
+
+<Tip>
+  Pass an Evervault-encrypted card number instead of a plaintext value to avoid handling raw card numbers in your infrastructure. Both formats are accepted.
+</Tip>
+
+### Configure a webhook to receive updates
+
+Subscribe a webhook endpoint to the `payments.card.updated` event. You can register endpoints from the **Settings > Webhooks** section of the [Evervault Dashboard](https://app.evervault.com), or programmatically using the [Webhook Endpoints API](https://docs.evervault.com/api#webhookEndpoints).
+
+When the card network sends an update, Evervault fires a `payments.card.updated` event to your endpoint:
+
+```json
+{
+  "id": "webhook_event_sdjaskfsadas",
+  "type": "payments.card.updated",
+  "data": {
+    "id": "card_123456789098",
+    "number": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2dZCWv2ZZt0u9lxf6I6EMzPEF3MZytNmtpky:/Nl5NmpyczVK8TdBBP4skI/DWNtwtVNl6hJj0OPlqUo=:$",
+    "bin": "424242",
+    "lastFour": "4242",
+    "expiry": {
+      "month": "10",
+      "year": "27"
+    },
+    "brand": "visa",
+    "funding": "debit",
+    "segment": "consumer",
+    "country": "gb",
+    "currency": "gbp",
+    "issuer": "Gringotts Wizarding Bank and Trust Company",
+    "status": "replaced",
+    "replacement": "card_123456789099",
+    "createdAt": 1709293284000,
+    "updatedAt": 1711633194688
+  },
+  "createdAt": 1711633194688
+}
+```
+
+### Handle the update result
+
+Use the `status` field on the card object inside `data` to determine what action to take:
+
+</Steps>
+
+## Handling update results
+
+<AccordionGroup>
+  <Accordion title="New account number or new expiry date">
+    When the issuer issues a new card number or updates an expiry, the original card's `status` is set to `replaced` and the `replacement` field is populated with the UUID of the new Card object. Retrieve the replacement card from the [Cards API](https://docs.evervault.com/api#retrieveCard) to get the latest encrypted card number and expiry before your next transaction.
+
+    The new card number is returned as an Evervault-encrypted string — your system never receives plaintext card data.
+  </Accordion>
+  <Accordion title="Account closure">
+    When the issuer closes the account, the card's `status` is set to `closed`. A replacement card may or may not exist. If there is no replacement, consider contacting the cardholder to request updated payment details.
+  </Accordion>
+  <Accordion title="Invalid card on file">
+    If the update request indicates that the card on file is invalid — for example, due to a PAN or expiry mismatch — the card's `status` is set to `invalid`. Check your system of record or contact the cardholder to obtain the correct payment details.
+  </Accordion>
+</AccordionGroup>
+
+## Testing
+
+Use a [Sandbox app](https://docs.evervault.com/developers/sandbox) to test the full update flow without affecting live data. In Sandbox mode, use the [Cards Simulation API](https://docs.evervault.com/api#simulateCardUpdate) to trigger synthetic update events.
+
+<Note>
+  When you are ready to go live, contact [support@evervault.com](mailto:support@evervault.com) to enable Card Account Updater for your Live app.
+</Note>
+
+### Simulate a new expiry date
+
+Trigger a `new-expiry-date` simulation to test how your webhook handler processes an expiry update. You can provide a specific expiry or omit the `expiry` field to have Evervault generate one.
+
+```bash
+curl 'https://api.evervault.com/payments/cards/:id/simulate' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "updateType": "new-expiry-date",
+    "expiry": {
+      "month": "09",
+      "year": "32"
+    }
+  }'
+```
+
+### Simulate a new account number
+
+Trigger a `new-account-number` simulation to test handling of a card replacement. You can provide a specific number and expiry, or omit them to let Evervault generate random values.
+
+```bash
+curl 'https://api.evervault.com/payments/cards/:id/simulate' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "updateType": "new-account-number",
+    "number": "4242424242424242",
+    "expiry": {
+      "month": "09",
+      "year": "32"
+    }
+  }'
+```
+
+### Simulate an account closure
+
+Trigger an `account-closure` simulation to test how your system handles a closed account.
+
+```bash
+curl 'https://api.evervault.com/payments/cards/:id/simulate' \
+  -H 'Content-Type: application/json' \
+  -u '<app_id>:<api_key>' \
+  -d '{
+    "updateType": "account-closure"
+  }'
+```
+
+## Supported card networks
+
+Evervault supports Card Account Updates for **Visa**, **Mastercard**, and **American Express** cards.
+
+<Note>
+  For Visa and Mastercard cards that require real-time updates delivered as they happen, see [Real-Time Account Updater](/cards/real-time-account-updater). American Express cards are supported through CAU's batch processing only.
+</Note>
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Account Updater" href="/cards/real-time-account-updater" icon="bolt">
+    Subscribe cards for asynchronous real-time updates delivered via webhooks for Visa and Mastercard.
+  </Card>
+  <Card title="Insights & BIN Lookup" href="/cards/insights" icon="magnifying-glass">
+    Gain additional insights into the cardholder and the card itself using verification and BIN APIs.
+  </Card>
+  <Card title="Network Tokens" href="/cards/network-tokens" icon="shield-check">
+    Learn how to use Network Tokens to enhance your payment security.
+  </Card>
+  <Card title="Webhooks" href="/developers/webhooks" icon="webhook">
+    Learn how to register, secure, and verify Evervault webhook endpoints.
+  </Card>
+</CardGroup>

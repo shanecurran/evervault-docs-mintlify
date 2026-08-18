@@ -1,0 +1,236 @@
+---
+title: "Frequently Asked Questions About Evervault"
+sidebarTitle: "FAQ"
+description: "Answers to common questions about Evervault encryption, storage, compliance, API rate limits, account roles, and security best practices."
+---
+
+Whether you're just getting started or building a production integration, these answers to frequently asked questions cover the essentials — from how Evervault encrypts your data and manages keys, to compliance certifications, team roles, API rate limits, and security best practices.
+
+## Encryption
+
+<AccordionGroup>
+  <Accordion title="What encryption scheme does Evervault use?">
+    Evervault uses the Evervault Encryption Scheme (EES). For a full technical breakdown of the cryptographic design, see the [Evervault Encryption documentation](/developers/evervault-encryption).
+  </Accordion>
+
+  <Accordion title="Do I need to manage encryption keys?">
+    No. You simply include one of our [SDKs](/sdks) and either Relay your data or deploy your logic to an [Evervault Function](/functions). Evervault handles all key generation, storage, and rotation on your behalf — there is nothing for you to configure or maintain.
+  </Accordion>
+
+  <Accordion title="Why is Evervault better than encryption at rest and in transit?">
+    Encryption in transit (TLS) protects data from man-in-the-middle attacks between a client and your server. Encryption at rest protects against someone physically removing a drive or bypassing file-system authentication. However, **neither approach protects against a malicious actor who already has access to your server**, because data must be decrypted before it can be processed.
+
+    With Evervault, sensitive data never exists on your infrastructure in plaintext — so it can never be lost or leaked, even in the event of a server compromise.
+  </Accordion>
+
+  <Accordion title="Why is Evervault better than open-source encryption libraries?">
+    There are two core advantages over libraries such as Web Crypto or Tink:
+
+    **1. No plaintext data on your infrastructure**
+
+    With encryption libraries, you still need to decrypt sensitive data to process it. With Evervault, sensitive data is never decrypted on your infrastructure — it never exists in plaintext — so you cannot lose or leak it.
+
+    **2. No key management burden**
+
+    Encryption libraries require you to manage your own encryption keys. Evervault takes full responsibility for key management. Because your app's API key is required for decryption, even Evervault itself cannot decrypt your data.
+  </Accordion>
+</AccordionGroup>
+
+## Storage
+
+<AccordionGroup>
+  <Accordion title="Where do I store data encrypted with Evervault?">
+    You store encrypted data in your own database exactly as you normally would. There is no need to change your data structure, schema, or storage format. Encrypted values are ciphertext strings that drop into any existing field in place of the original plaintext.
+  </Accordion>
+</AccordionGroup>
+
+## Compliance
+
+<AccordionGroup>
+  <Accordion title="Where can I find Evervault's compliance reports?">
+    You can request access to Evervault's PCI DSS Attestation of Compliance (AoC) and other assurance documents from the [Evervault Trust Center](https://trust.evervault.com).
+  </Accordion>
+
+  <Accordion title="Is Evervault compliant?">
+    Yes. Evervault is a **PCI DSS Level 1 Service Provider** and is **SOC 2 Type II** certified. Evervault can also enter into Business Associate Agreements (BAAs) under **HIPAA**.
+
+    To request copies of compliance reports, email [compliance@evervault.com](mailto:compliance@evervault.com).
+  </Accordion>
+</AccordionGroup>
+
+## Roles
+
+<AccordionGroup>
+  <Accordion title="What roles are available in my account?">
+    Pro accounts support three team roles — **Admin**, **Developer**, and **Viewer** — each with different permissions for reading, creating, updating, and deleting resources. Admins can assign or change any team member's role. You can further restrict access at the key level using [Scoped API Keys](/developers/api-keys).
+
+    #### Admin
+
+    Admins have full access to all resources and can manage billing, team membership, and SAML configurations.
+
+    | Resource                  | Read | Create | Update | Delete |
+    | ------------------------- | :--: | :----: | :----: | :----: |
+    | API Keys                  | ✅   | ✅     | ✅     | ✅     |
+    | Apps                      | ✅   | ✅     | ✅     | ✅     |
+    | Billing                   | ✅   | ❌     | ✅     | ❌     |
+    | Cards                     | ✅   | ✅     | ✅     | ✅     |
+    | Data roles                | ✅   | ✅     | ✅     | ❌     |
+    | Enclaves                  | ✅   | ✅     | ✅     | ✅     |
+    | Functions                 | ✅   | ✅     | ✅     | ✅     |
+    | Invites                   | ✅   | ✅     | ✅     | ✅     |
+    | Merchants                 | ✅   | ✅     | ✅     | ✅     |
+    | Network tokens            | ✅   | ✅     | ✅     | ✅     |
+    | Notifications             | ✅   | ✅     | ✅     | ✅     |
+    | Relay                     | ✅   | ✅     | ✅     | ✅     |
+    | SAML connections          | ✅   | ✅     | ✅     | ✅     |
+    | View team members         | ✅   | ✅     | ✅     | ✅     |
+    | Teams                     | ✅   | ✅     | ✅     | ✅     |
+    | Third-party integrations  | ✅   | ✅     | ✅     | ✅     |
+
+    #### Developer
+
+    Developers can build and manage most resources but cannot access billing, invite new members, or manage SAML connections.
+
+    | Resource                  | Read | Create | Update | Delete |
+    | ------------------------- | :--: | :----: | :----: | :----: |
+    | API Keys                  | ✅   | ✅     | ✅     | ✅     |
+    | Apps                      | ✅   | ✅     | ✅     | ✅     |
+    | Billing                   | ❌   | ❌     | ❌     | ❌     |
+    | Cards                     | ✅   | ✅     | ✅     | ❌     |
+    | Data roles                | ✅   | ✅     | ✅     | ❌     |
+    | Enclaves                  | ✅   | ✅     | ✅     | ✅     |
+    | Functions                 | ✅   | ✅     | ✅     | ✅     |
+    | Invites                   | ✅   | ❌     | ❌     | ❌     |
+    | Merchants                 | ✅   | ✅     | ✅     | ❌     |
+    | Network tokens            | ✅   | ✅     | ✅     | ❌     |
+    | Notifications             | ✅   | ✅     | ✅     | ✅     |
+    | Relay                     | ✅   | ✅     | ✅     | ✅     |
+    | SAML connections          | ✅   | ❌     | ❌     | ❌     |
+    | View team members         | ✅   | ❌     | ❌     | ❌     |
+    | Teams                     | ✅   | ✅     | ❌     | ❌     |
+    | Third-party integrations  | ✅   | ❌     | ❌     | ❌     |
+
+    #### Viewer
+
+    Viewers have read-only access to most resources and cannot create, update, or delete anything.
+
+    | Resource                  | Read | Create | Update | Delete |
+    | ------------------------- | :--: | :----: | :----: | :----: |
+    | API Keys                  | ❌   | ❌     | ❌     | ❌     |
+    | Apps                      | ✅   | ❌     | ❌     | ❌     |
+    | Billing                   | ❌   | ❌     | ❌     | ❌     |
+    | Cards                     | ✅   | ❌     | ❌     | ❌     |
+    | Data roles                | ✅   | ❌     | ❌     | ❌     |
+    | Enclaves                  | ✅   | ❌     | ❌     | ❌     |
+    | Functions                 | ✅   | ❌     | ❌     | ❌     |
+    | Invites                   | ✅   | ❌     | ❌     | ❌     |
+    | Merchants                 | ✅   | ❌     | ❌     | ❌     |
+    | Network tokens            | ✅   | ❌     | ❌     | ❌     |
+    | Notifications             | ✅   | ❌     | ❌     | ❌     |
+    | Relay                     | ✅   | ❌     | ❌     | ❌     |
+    | SAML connections          | ✅   | ❌     | ❌     | ❌     |
+    | View team members         | ✅   | ❌     | ❌     | ❌     |
+    | Teams                     | ✅   | ❌     | ❌     | ❌     |
+    | Third-party integrations  | ✅   | ❌     | ❌     | ❌     |
+  </Accordion>
+</AccordionGroup>
+
+## Other
+
+<AccordionGroup>
+  <Accordion title="Where are my Evervault API keys?">
+    Your API keys are available in [Settings](https://app.evervault.com). For details on key types, scoping, and rotation, see the [API Keys documentation](/developers/api-keys).
+  </Accordion>
+
+  <Accordion title="Does the Evervault API have rate limits?">
+    Yes. Evervault enforces rate limits to protect platform stability and reliability. Rate limits apply to the following endpoints:
+
+    - [Encrypt](/api-reference/encrypt-decrypt)
+    - [Decrypt](/api-reference/encrypt-decrypt)
+    - [Functions](/api-reference/functions)
+    - [Fingerprint](/api-reference/encrypt-decrypt)
+    - [BIN Lookup](/api-reference/insights)
+    - [Real-time Account Updater Subscriptions](/api-reference/card-account-updater)
+
+    Requests that exceed the rate limit receive a `429` status code. Evervault does not queue rate-limited requests, so you need to implement your own retry logic if required.
+
+    **Limits by environment**
+
+    | Environment | Limit       |
+    | ----------- | ----------- |
+    | Sandbox     | 100 RPM     |
+    | Production  | 6,000 RPM   |
+
+    If you need higher limits, contact [support@evervault.com](mailto:support@evervault.com).
+
+    **How rate limiting works**
+
+    Evervault uses a **sliding window** model — requests are measured against a rolling one-minute window rather than resetting at fixed intervals. Rate limit information is included in the response headers of every request:
+
+    | Header | Example | Description |
+    | ------ | ------- | ----------- |
+    | `x-evervault-ratelimit` | `limit=6000, remaining=5999, reset=60` | The maximum requests per window (`limit`), requests remaining in the current window (`remaining`), and seconds until the window fully resets (`reset`). |
+    | `x-evervault-ratelimit-policy` | `6000;w=60;comment="sliding window"` | The rate limit policy: maximum requests (`6000`), window length in seconds (`w=60`), and the algorithm used. |
+  </Accordion>
+
+  <Accordion title="I can decrypt data in Sandbox mode but not Production. What's wrong?">
+    Encryption and decryption are tied to the **app key** used at the time of encryption. If you encrypt data using a Sandbox app key, you cannot decrypt it with a Production app key, and vice versa. Data can only be decrypted by the same app whose key was used to encrypt it. Make sure you're using the correct app's API key for the environment you're working in.
+  </Accordion>
+
+  <Accordion title="How do I whitelist Evervault IP addresses?">
+    Evervault provides a set of static IP addresses so you can verify that requests originate from Evervault's infrastructure. For Relay, the outgoing request IP will always be one of the addresses listed below. Functions do not use these IPs by default, but can be configured to do so — contact [support@evervault.com](mailto:support@evervault.com) to enable this.
+
+    Add the following static IP addresses to your allowlist:
+
+    ```
+    34.199.158.122
+    52.48.156.228
+    54.161.131.154
+    54.216.126.127
+    168.100.164.1
+    168.100.164.2
+    168.100.164.3
+    168.100.164.4
+    168.100.164.5
+    168.100.164.6
+    168.100.164.7
+    168.100.164.8
+    168.100.164.9
+    168.100.165.1
+    168.100.165.2
+    168.100.165.3
+    168.100.165.4
+    168.100.165.5
+    168.100.165.6
+    168.100.165.7
+    168.100.165.8
+    168.100.165.9
+    ```
+  </Accordion>
+
+  <Accordion title="What are Evervault's security best practices?">
+    Evervault follows the traditional SaaS shared responsibility model. Evervault is responsible for the security of the systems used to deliver its services; you are responsible for the data you send through those systems and how you interact with them. The recommendations below outline the minimum security hygiene you should apply when using Evervault.
+
+    **Management plane access**
+
+    - Implement an approval process for access and monitor account activity regularly.
+    - Allocate access on a least-privilege basis.
+    - Assign credentials to individual users — do not share accounts.
+    - Promptly amend or remove user access when it is no longer needed.
+    - Frequently review team access.
+    - Store and share credentials and API keys securely.
+    - Rotate API keys when an administrator leaves the team.
+    - Choose strong, hard-to-guess passwords.
+    - Enable multi-factor authentication (MFA) for all accounts.
+    - Disable accounts immediately if you suspect a compromise, and alert [support@evervault.com](mailto:support@evervault.com) for further assistance.
+    - Store your API key in a secure secrets manager.
+    - Configure logging and alerting to record any access to — or unexpected activity involving — your API key.
+
+    **Data plane (app.evervault.com)**
+
+    - Continuously review the fields you have chosen to encrypt to confirm they remain adequate.
+    - Continuously review the destination endpoints for your encrypted and decrypted data flows.
+    - Implement a change and approval process to authorize updates to destinations and encrypted fields.
+    - Adhere to Evervault patch advisories when using our SDKs.
+  </Accordion>
+</AccordionGroup>

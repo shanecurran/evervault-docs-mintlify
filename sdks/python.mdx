@@ -1,0 +1,345 @@
+---
+title: "Evervault Python SDK Reference"
+sidebarTitle: "Python"
+description: "Install and use the Evervault Python SDK for server-side encryption, decryption, Function invocation, and Relay integration in your Python backend."
+---
+
+The Evervault Python SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, and route outbound HTTP requests through Relay — all without sending plaintext values to third-party services. Install it from PyPI, call `evervault.init()` with your App ID and API key, and the module handles key management and cryptography for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Install the Evervault SDK from [PyPI](https://pypi.org/project/evervault/) using pip.
+
+    ```bash
+    pip install evervault
+    ```
+  </Step>
+
+  <Step title="Initialize the SDK">
+    Import the module and call `init()` with your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```python
+    import evervault
+    evervault.init("<APP_ID>", "<API_KEY>")
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `encrypt()` to produce an Evervault-encrypted string you can store or forward safely.
+
+    ```python
+    encrypted = evervault.encrypt("Hello, world!")
+    print(encrypted)  # ev:...
+    ```
+  </Step>
+</Steps>
+
+## Reference
+
+### `init(app_id, api_key)`
+
+Initializes the SDK with your App credentials. Call this once at application startup before using any other SDK method.
+
+```python
+import evervault
+
+evervault.init(
+    app_id="<APP_ID>",
+    api_key="<API_KEY>",
+)
+```
+
+<ParamField path="app_id" type="String" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="api_key" type="String" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+---
+
+### `encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). Pass a `str` or `dict` to encrypt field values; pass `bytes` or `bytearray` to encrypt a file. The returned ciphertext can be stored in your database or file system as normal.
+
+<Info>
+  File Encryption is currently in Beta. Encrypted files can only be decrypted using [Relay](/relay).
+</Info>
+
+```python
+import evervault
+evervault.init(app_id="<APP_ID>", api_key="<API_KEY>")
+
+# Encrypt a string
+encrypted = evervault.encrypt("Hello, world!")
+
+# Encrypt a file
+with open("<input-filename>", mode="rb") as plaintext_file:
+    contents = plaintext_file.read()
+    encrypted_contents = evervault.encrypt(contents)
+    with open("<output-filename>", "wb") as encrypted_file:
+        encrypted_file.write(encrypted_contents)
+```
+
+<ParamField path="data" type="str | dict | bytes | bytearray" required>
+  The data to encrypt. Pass `bytes` or `bytearray` to encrypt a file.
+</ParamField>
+
+---
+
+### `decrypt(data)`
+
+Decrypts data previously encrypted with `encrypt()` or through [Relay](/relay). Your API key must have the `decrypt` permission to call this method.
+
+```python
+import evervault
+evervault.init(app_id="<APP_ID>", api_key="<API_KEY>")
+
+encrypted = evervault.encrypt("Hello, world!")
+decrypted = evervault.decrypt(encrypted)
+print(decrypted)  # Hello, world!
+```
+
+<ParamField path="data" type="str | list | dict | bytes | bytearray" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `run(function_name, payload, run_async?)`
+
+Invokes an [Evervault Function](/functions) with a given payload and returns the result.
+
+```python
+import evervault
+evervault.init(app_id="<APP_ID>", api_key="<API_KEY>")
+
+result = evervault.run("hello-function", {
+    "name": "Claude Shannon",
+    "ssn": "ev:encrypted_string"
+})
+```
+
+<ParamField path="function_name" type="str" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="payload" type="dict" required>
+  The payload to pass to the Function. You can include Evervault-encrypted strings directly in this dict.
+</ParamField>
+
+<ParamField path="run_async" type="bool">
+  When `True`, the Function is invoked asynchronously. You must configure a callback URL in the Evervault Dashboard to receive the webhook on completion. Contact support@evervault.com to enable async invocations for your team.
+</ParamField>
+
+A successful synchronous run returns a dict in the following shape:
+
+```json
+{
+  "id": "func_run_09413338da56",
+  "status": "success",
+  "result": {
+    "message": "Hello from a Function! It seems you have 14 letters in your name",
+    "name": "ev:RFVC:TTLHY04oVJlBuvPx:A7MeNriTKFES0Djl9uKaPvHCAn9PjSfOHu7tswXFCHF9:jwYKE13o3iQlr6Dn/DRk80XpNOGb:$"
+  }
+}
+```
+
+An asynchronous invocation returns:
+
+```json
+{
+  "id": "func_run_09413338da56",
+  "status": "scheduled"
+}
+```
+
+---
+
+### `create_run_token(function_name, data?)`
+
+Creates a single-use, 5-minute token that a client-side application can use to invoke an Evervault Function without exposing your API key.
+
+```python
+import evervault
+evervault.init(app_id="<APP_ID>", api_key="<API_KEY>")
+
+result = evervault.create_run_token(
+    "hello-function",
+    {
+        "name": "Claude Shannon",
+        "ssn": "ev:encrypted_string"
+    }
+)
+```
+
+<ParamField path="function_name" type="str" required>
+  The name of the Function the Run Token will authorize.
+</ParamField>
+
+<ParamField path="data" type="dict">
+  The payload the token is scoped to. If omitted, the token accepts any payload at invocation time.
+</ParamField>
+
+---
+
+### `create_client_side_decrypt_token(payload, expiry?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```python
+from datetime import datetime, timedelta
+import evervault
+
+evervault.init(app_id="<APP_ID>", api_key="<API_KEY>")
+
+encrypted = evervault.encrypt("Hello, world!")
+now = datetime.now()
+time_in_five_minutes = now + timedelta(minutes=5)
+
+token = evervault.create_client_side_decrypt_token(encrypted, time_in_five_minutes)
+```
+
+<ParamField path="payload" type="str | list | dict | bytes | bytearray" required>
+  The encrypted data the token is scoped to. The token can only decrypt this exact payload.
+</ParamField>
+
+<ParamField path="expiry" type="datetime">
+  The `datetime` at which the token expires. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+The SDK returns a JSON object containing the token:
+
+```json
+{
+  "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsInZlciI6IjAuMCJ9..."
+}
+```
+
+Use the token to authenticate a decrypt request from the client:
+
+```javascript
+fetch("https://api.evervault.com/functions/[function-name]/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `RunToken [run-token]`,
+  },
+  body: JSON.stringify({
+    payload: { ssn: "encrypted_string" },
+  }),
+});
+```
+
+---
+
+### `enable_outbound_relay(decryption_domains?, debug_requests?, client_session?)`
+
+Configures your application to proxy HTTP requests through [Relay](/relay) based on the domain list in your Evervault Dashboard. Use this when you need to configure third-party SDKs to use Relay; for direct HTTP calls, make requests to the Relay URL instead.
+
+Async HTTP requests are supported via [aiohttp](https://docs.aiohttp.org/). Pass an `aiohttp.ClientSession` to enable Relay for that session (requires Python 3.11+).
+
+```python
+evervault.enable_outbound_relay()
+```
+
+<ParamField path="decryption_domains" type="str[]">
+  Explicit list of domains to proxy through Relay. Overrides the domain list configured in the Evervault Dashboard.
+</ParamField>
+
+<ParamField path="debug_requests" type="bool">
+  When `True`, logs each request domain and whether it was sent through Relay.
+</ParamField>
+
+<ParamField path="client_session" type="aiohttp.ClientSession">
+  An aiohttp client session to enable Relay on for async HTTP requests. Requires Python 3.11+.
+</ParamField>
+
+---
+
+### `attestable_enclave_session(enclave_attestation_data?)`
+
+Returns a `requests.Session` configured to attest your Evervault Enclave during the TLS handshake. By default the session validates the attestation document and its signature but makes no assertions about PCR values. Narrow the attestation to specific software by passing a dict of Enclave names to their expected PCRs.
+
+```python
+# Assert that the Enclave was signed with a known cert
+attested_session = evervault.attestable_enclave_session({
+    "my-enclave": {
+        "pcr_8": "606e2c1cae65ee569799803388d2ca285ad5c325f9d7c0d4a38b3aa30bd729ba96a9a13e64577a622a0a1f050f722123"
+    }
+})
+
+attested_session.post(
+    "https://my-enclave.my-app.enclave.evervault.com",
+    data=sensitive_payload
+)
+```
+
+<ParamField path="enclave_attestation_data" type="dict | list[dict] | callable">
+  Optional PCR constraints to assert against the Enclave's attestation document. Accepts a single dict, a list of dicts for PCR rollover, or a callback function that returns PCRs. The dict keys map Enclave names to their PCR values.
+
+  <Expandable title="PCR properties">
+    <ParamField path="enclave_attestation_data.[enclaveName].pcr0" type="str">
+      Expected PCR0 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclave_attestation_data.[enclaveName].pcr1" type="str">
+      Expected PCR1 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclave_attestation_data.[enclaveName].pcr2" type="str">
+      Expected PCR2 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclave_attestation_data.[enclaveName].pcr8" type="str">
+      Expected PCR8 value for the named Enclave.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Using the Evervault API as a PCR Provider
+
+Fetch the current PCRs from the Evervault API so your client automatically stays in sync when the Enclave is redeployed.
+
+```python
+import evervault
+import requests
+import json
+
+evervault.init(app_id="app_1234", api_key="my_api_key")
+
+def resolve_pcrs_from_evervault():
+    resp = requests.get(
+        "https://api.evervault.com/enclaves/my-enclave/attestation",
+        headers={"x-evervault-app-id": "app-1234"}
+    )
+    payload = json.loads(resp.text)
+
+    # The API returns PCRs in camelCase; convert to snake_case
+    snake_case_pcrs = {
+        "data": [
+            {k.replace("pcr", "pcr_"): v for k, v in pcr.items()}
+            for pcr in payload["data"]
+        ]
+    }
+    return snake_case_pcrs["data"]
+
+attested_session = evervault.attestable_enclave_session({
+    "my-enclave": resolve_pcrs_from_evervault
+})
+
+attested_session.post(
+    "https://my-enclave.app-1234.enclave.evervault.com",
+    headers={"api-key": "my_api_key"}
+)
+```

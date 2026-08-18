@@ -1,0 +1,96 @@
+---
+title: "GDPR Compliance Using Evervault Encryption"
+sidebarTitle: "GDPR"
+description: "Learn how Evervault helps you protect personal and special category data under GDPR's integrity and confidentiality principle using strong encryption."
+---
+
+The General Data Protection Regulation (GDPR) — Regulation (EU) 2016/679 — governs data protection and privacy for all individuals within the European Union and came into force on 25 May 2018. GDPR is widely regarded as one of the toughest privacy laws in the world: non-compliance can result in fines of up to **4% of global annual revenues or €20 million**, whichever is higher. Critically, GDPR applies to any organization worldwide that handles the personal data of EU citizens, regardless of where the organization itself is located.
+
+## Data Controllers and Data Processors
+
+GDPR divides in-scope organizations into two main roles, each carrying distinct responsibilities:
+
+<CardGroup cols={2}>
+  <Card title="Data Controller" icon="building">
+    The person or entity that determines the **purposes and means** of processing personal data. If your company decides what data to collect and why, you are a Data Controller.
+  </Card>
+  <Card title="Data Processor" icon="server">
+    A third party that processes personal data **on behalf of** a Data Controller. Evervault acts as a Data Processor when it handles personal data under your instructions.
+  </Card>
+</CardGroup>
+
+<Note>
+Evervault can serve as a **Data Processor** under GDPR on your behalf. This means Evervault's encryption infrastructure processes personal data according to your instructions, with contractual obligations in place to protect that data and support your own compliance obligations as a Data Controller.
+</Note>
+
+## The seven GDPR principles
+
+GDPR establishes seven core principles that govern how personal data must be handled. Your entire data processing program must reflect all seven, but Principle 6 — Integrity and Confidentiality — is one of the most technically demanding to implement.
+
+| # | Principle | Summary |
+|---|---|---|
+| 1 | **Lawfulness, fairness, and transparency** | Process data lawfully, fairly, and in a transparent manner |
+| 2 | **Purpose limitation** | Collect data for specified, explicit, and legitimate purposes only |
+| 3 | **Data minimisation** | Collect only what is adequate, relevant, and necessary |
+| 4 | **Accuracy** | Keep data accurate and up to date |
+| 5 | **Storage limitation** | Retain data no longer than necessary |
+| 6 | **Integrity and confidentiality** | Process data with appropriate security, including encryption |
+| 7 | **Accountability** | Demonstrate compliance with all of the above |
+
+## Integrity and confidentiality: the security principle
+
+Principle 6 requires that personal data is processed in a manner that ensures **appropriate security, integrity, and confidentiality**. In practice, this means implementing technical and organizational measures that protect data from unauthorized access, accidental loss, and destruction.
+
+### Categories of personal data under GDPR
+
+GDPR distinguishes between two categories of personal data based on their sensitivity and the risk their exposure poses:
+
+<AccordionGroup>
+  <Accordion title="Personal Data">
+    Personal data is any information that relates to an identified or identifiable natural person. Examples include:
+
+    - Full name
+    - Home or work address
+    - Date of birth
+    - Financial information (bank account numbers, payment card data)
+    - Email address
+    - IP address
+
+    Personal data must be protected with appropriate technical measures, but the bar is proportionate to the risk it presents.
+  </Accordion>
+
+  <Accordion title="Special Category Data (higher risk)">
+    Special Category Data carries a significantly higher risk to individuals if exposed. GDPR applies stricter protections to this category. It includes:
+
+    - Racial or ethnic origin
+    - Political opinions
+    - Religious or philosophical beliefs
+    - Trade union membership
+    - Genetic data and biometric data
+    - Health data
+    - Sex life and sexual orientation data
+
+    GDPR explicitly requires that Special Category Data be secured with **strong cryptography** at all times. Robust encryption is recognized as an Appropriate Technical and Organizational Measure (ATOM) under the regulation.
+  </Accordion>
+</AccordionGroup>
+
+## How Evervault satisfies GDPR's encryption requirements
+
+Evervault Encryption provides the strong cryptographic protection that GDPR demands for personal and Special Category Data. By encrypting data at the point of collection — before it ever reaches your application servers — Evervault ensures that neither unauthorized parties nor your own infrastructure can access sensitive data in plaintext.
+
+For Special Category Data that requires processing (not just storage), Evervault's secure compute environments allow you to operate on encrypted data without exposing it:
+
+<CardGroup cols={2}>
+  <Card title="Functions" icon="function" href="/functions">
+    Run code on encrypted data in isolated, ephemeral compute environments. Sensitive values are only decrypted within the Function, never in your application layer.
+  </Card>
+  <Card title="Enclaves" icon="lock" href="/enclaves">
+    Process Special Category Data inside hardware-backed Trusted Execution Environments. Even Evervault cannot access the data being processed.
+  </Card>
+</CardGroup>
+
+This approach lets you process Special Category Data in public cloud environments — such as AWS, GCP, or Azure — while still preventing Cloud Service Providers and malicious actors from accessing the underlying sensitive information. Your data stays encrypted throughout its lifecycle, satisfying GDPR's requirement for Appropriate Technical Measures.
+
+<Tip>
+If your application handles health data, biometric data, or any other Special Category Data, Evervault Enclaves provide the highest level of cryptographic assurance — hardware-enforced isolation with verifiable attestation that the processing environment has not been tampered with.
+</Tip>

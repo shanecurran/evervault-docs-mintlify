@@ -1,0 +1,89 @@
+---
+title: "How Evervault Encryption Works Under the Hood"
+sidebarTitle: "Encryption"
+description: "Understand the Evervault Encryption Scheme—dual-custody key management, AES-256-GCM encryption, and the E3 engine running in AWS Nitro Enclaves."
+---
+
+Evervault Encryption is the cryptographic scheme that underpins every Evervault product. All key management and cryptographic operations run inside the Evervault Encryption Engine (E3), which operates exclusively within an AWS Nitro Enclave. Understanding how this works helps you make confident decisions about compliance, trust, and architecture—without needing to manage a single key yourself.
+
+## The Evervault Encryption Engine (E3)
+
+E3 is the core component responsible for all cryptographic operations across Evervault's hosted products—Functions, Enclaves, Relay, and UI Components.
+
+E3 runs inside an [AWS Nitro Enclave](https://aws.amazon.com/ec2/nitro/nitro-enclaves/): an isolated, hardened virtual machine with no persistent storage, no interactive access, and no external networking. Even root or admin users on the parent EC2 instance cannot access or SSH into the enclave. The only communication channel is a secure local connection from the parent EC2 instance to the enclave itself.
+
+<Note>
+  Because E3 runs in a Nitro Enclave, Evervault cannot access your data—not
+  even Evervault employees. This is a structural guarantee, not a policy one.
+</Note>
+
+Nitro Enclaves support cryptographic attestation, which means the enclave can prove that only authorized code is running inside it. Key material is only passed to E3 after it passes all attestation checks, and all other Evervault products will only interact with a fully-attested E3 deployment.
+
+## Key Architecture
+
+Every Evervault App has two sets of keys: an **App Master Key** and an **App Asymmetric Keypair**.
+
+### App Master Key (AMK)
+
+When you create an Evervault App, an App Master Key (AMK) is provisioned for it. Each AMK is a 256-bit key generated for use with AES-256 symmetric encryption.
+
+Evervault uses [Shamir's Secret Sharing](https://en.wikipedia.org/wiki/Shamir%27s_secret_sharing) to split the AMK into three shares with a quorum of three:
+
+- **Share 1 and Share 2** are stored in separate databases on Evervault's infrastructure, each encrypted with a key that is only accessible by E3's AWS Nitro Enclave.
+- **Share 3** becomes the basis of your API token. Evervault takes this share, offsets it by XORing each byte with randomly generated offset bytes, and stores those offset bytes separately. Your API token never contains raw key material—it's derived from this offset process.
+
+Once the three shares are generated, the original AMK is discarded. Evervault stores your API token encrypted in its database using AWS KMS so you can retrieve it from the Dashboard, and every retrieval is fully audit-logged.
+
+<Tip>
+  If your infrastructure is ever compromised, rotate your API token in the
+  Evervault Dashboard. Your token contains no sensitive key material—rotating it
+  immediately invalidates the old one without any other migration work.
+</Tip>
+
+### App Asymmetric Keypair
+
+Two Elliptic Curve Diffie-Hellman (ECDH) keypairs are generated for each App:
+
+| Curve | Also Known As | Purpose |
+|---|---|---|
+| `secp256r1` | NIST P-256 | Broad library compatibility |
+| `secp256k1` | Koblitz | Compatibility with libraries that don't support P-256 |
+
+Two curves are provided so that Evervault can interoperate with encryption libraries that may only support a subset of standardized elliptic curves.
+
+The private key for each pair is encrypted with the App's AMK (using AES-256), and the plaintext private key is immediately discarded. The AMK-encrypted private key is stored in the Evervault database. The only place where the private key is ever accessible in plaintext is inside the E3 AWS Nitro Enclave.
+
+The public key is stored in the Evervault database and is publicly available to any client that needs to encrypt data for your App.
+
+## Encryption Process
+
+When you or an Evervault SDK encrypts a value, the following steps occur:
+
+1. Your App's ECDH public key is loaded by the SDK or E3.
+2. A new, ephemeral ECDH keypair is generated—unique to this single encryption operation.
+3. A 32-byte (256-bit) shared secret is derived using the App's ECDH public key and the ephemeral ECDH private key.
+4. The data is encrypted using **AES-256-GCM** with a 12-byte initialization vector (IV) and a 16-byte authentication tag.
+5. An encrypted string is assembled containing the ephemeral ECDH public key, the AES-encrypted data, and the key IV.
+6. The plaintext AES key and the ephemeral ECDH private key are discarded.
+
+The resulting encrypted string can be stored anywhere on your infrastructure. Evervault does not store your data in any form—not in plaintext, not encrypted.
+
+## Encrypted String Format
+
+Every value encrypted by Evervault uses the following structure:
+
+```text
+ev:Base64(Version):[datatype:]Base64(KeyIV):Base64(ECDHPublicKey):Base64(AESEncryptedData):$
+```
+
+| Parameter | Description |
+|---|---|
+| `ev` | A constant prefix so you can easily identify Evervault-encrypted strings in your data store. |
+| `Version` | The Evervault encryption version (e.g., `RFVC` or `Tk9D`), Base64-encoded. |
+| `datatype` | Optional. Identifies the type of the original data (e.g., string, number). Makes it easy to inspect data without decrypting. |
+| `KeyIV` | A randomly generated, Base64-encoded initialization vector used for AES-256-GCM encryption. |
+| `ECDHPublicKey` | The Base64-encoded ephemeral ECDH session public key used to derive the shared secret AES key for this specific encrypted value. |
+| `AESEncryptedData` | The original data encrypted with AES-256-GCM, Base64-encoded. |
+| `$` | A constant suffix that marks the end of the encrypted string. |
+
+Because the encrypted string is self-contained and opaque, you can store it in your existing database columns without any schema changes. Evervault-encrypted strings are designed to drop in wherever plaintext data lived before.

@@ -1,0 +1,88 @@
+---
+title: "Data Policies — Fine-Grained Decryption Access Control"
+sidebarTitle: "Data Policies"
+description: "Data policies let you control exactly when and where encrypted data can be decrypted, embedding access rules into the data itself at encryption time."
+---
+
+Data policies give you fine-grained control over the conditions under which specific pieces of encrypted data can be decrypted. Rather than managing access at the application layer, Evervault embeds these rules directly into the encrypted data at the time it is created—so the data itself understands where and when it can be decrypted. This shifts access control from your code into the encryption scheme, making it tamper-resistant and consistent across every product that touches the data.
+
+## What You Can Control
+
+Data policies can permit or deny decryption based on a wide range of context. Here are common use cases:
+
+- **Relay destination** — Only allow decryption when the data passes through a specific Relay destination.
+- **Evervault Function** — Only allow decryption when a specific Function processes the data.
+- **IP address** — Restrict decryption to requests from a known IP.
+- **Time window** — Permit decryption only within a defined time period.
+- **Enclave PCRs** — Permit decryption only for a specific revision of an Enclave, verified using Platform Configuration Registers (PCRs).
+
+## Data Roles
+
+A **data role** is an abstraction that represents a category of data. You attach a role to a piece of data at encryption time, and that role carries the decryption policies for that data category forward—no matter where the data is stored or how it flows through your systems.
+
+Each data role has a corresponding set of decryption policies that are evaluated at decryption time to determine whether the current context permits access.
+
+Manage your data roles in the Evervault Dashboard under the **Data Policies** section. You must create a role in the Dashboard before you can attach it to any encrypted data.
+
+### Assigning Policies to a Role
+
+Attach policies to a role from the Evervault Dashboard. Unlike the role itself—which becomes fixed once embedded into encrypted data—policies remain editable after the fact. This means you can adapt access rules over time as your data usage patterns evolve, without re-encrypting existing data.
+
+## Attaching a Role to Data
+
+You can attach a data role to a piece of data at encryption time in four ways, depending on which Evervault product you use to encrypt.
+
+### Via Relay
+
+Specify a data role when configuring a field to encrypt in your Relay settings. The role is automatically embedded into any data encrypted by that Relay field configuration.
+
+See the [Relay documentation](/relay) to learn how to configure encrypted fields.
+
+### Via the Encrypt API
+
+Pass the data role slug in the `X-Evervault-Data-Role` request header when calling the Encrypt API directly.
+
+```bash
+curl https://api.evervault.com/encrypt \
+  -u <app_id>:<api_key> \
+  -H 'X-Evervault-Data-Role: <data_role_slug>' \
+  -H 'Content-Type: application/json' \
+  -d '"Hello World!"'
+```
+
+See the [API reference](/api-reference/encrypt-decrypt) for full details on the Encrypt endpoint.
+
+### Via the Enclave Encrypt Endpoint
+
+Inside an Enclave, pass the data role slug in the `X-Evervault-Data-Role` header when calling the local Encrypt endpoint.
+
+```bash
+curl http://127.0.0.1:9999/encrypt \
+  -H 'X-Evervault-Data-Role: <data_role_slug>' \
+  -H 'Content-Type: application/json' \
+  -d '"Hello World!"'
+```
+
+See the [Enclaves documentation](/enclaves#encrypt) for more on encrypting data within an Enclave.
+
+### Via the SDK `encrypt` Method
+
+Pass the data role slug as the second argument to the `encrypt` method in any Evervault SDK.
+
+```javascript
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+evervault.encrypt("Hello World!", "<data_role_slug>");
+```
+
+See the [SDK references](/sdks) for language-specific usage.
+
+## Policy Evaluation Order
+
+When Evervault evaluates policies at decryption time, it uses a **deny-wins** model:
+
+1. Each policy associated with the data's role is checked individually. If any policy contains a rule that **explicitly prohibits** decryption in the current context, decryption is immediately rejected.
+2. If no explicit denial is found, decryption is permitted only if at least one policy **explicitly authorizes** it. If no policy grants permission, decryption is denied by default.
+
+<Warning>
+  Decryption is denied by default. You must have at least one policy that explicitly permits decryption for a given context, or Evervault will reject the decryption request even in the absence of explicit deny rules.
+</Warning>

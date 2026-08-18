@@ -1,0 +1,71 @@
+---
+title: "Using Sandbox Environments for Safe Testing"
+sidebarTitle: "Sandbox"
+description: "Evervault Sandbox apps let you test integrations in a fully isolated environment with all Platform features enabled, without affecting production data."
+---
+
+Evervault Sandbox apps give you a fully isolated environment to build, test, and validate your integration before it touches real users or live data. Unlike standard test modes in many platforms, Evervault sandboxes are feature-complete: every Platform capability — including 3D Secure, Card Account Updater simulations, Apple Pay test cards, and webhook event triggering — is available by default, so you can exercise your entire integration without restriction.
+
+<Note>
+  Sandbox and production apps are completely isolated at the encryption-key level. Data encrypted with a sandbox app key can only be decrypted with that same sandbox key — it cannot be read by a production app, and vice versa. Always use your production app's UUID and API key when creating data or objects that need to be available in production.
+</Note>
+
+## Sandbox vs. Production
+
+Use the table below to understand how sandbox and production apps differ in purpose and behavior.
+
+| | Sandbox | Production |
+|---|---|---|
+| **Purpose** | Testing, experimentation, and pre-production validation. Ideal for evaluating new features and integrations before they go live. | Live business operations, handling real user data, and ensuring service reliability and performance. |
+| **Data isolation** | Data and metrics are fully isolated from production. Test results never affect live data or operations. | Real-world data with no cross-contamination from test environments, ensuring accurate analytics and reporting. |
+| **Feature availability** | All Evervault Platform features are enabled by default for thorough testing and evaluation. | Evervault products and any Platform features explicitly enabled on your account. |
+| **Risk profile** | Errors and misconfigurations are contained within the sandbox, preventing any impact on production. | Focuses on minimizing downtime; changes should be thoroughly tested in sandbox before deployment. |
+
+## Creating a Sandbox App
+
+<Steps>
+  <Step title="Open the app switcher">
+    Sign in to the [Evervault Dashboard](https://app.evervault.com/apps) and open the **app switcher** dropdown in the top navigation bar.
+  </Step>
+  <Step title="Start a new app">
+    Select **+ New App** to open the app creation modal.
+  </Step>
+  <Step title="Enable Sandbox mode">
+    Give your app a name, then check the **Sandbox mode** checkbox before saving. This designates the app as a sandbox and unlocks all Platform features for testing.
+  </Step>
+  <Step title="Create the app">
+    Click **Create** (or **Save**). Your new sandbox app is ready immediately, along with its own set of API keys isolated from any other app.
+  </Step>
+</Steps>
+
+<Tip>
+  Use a clear naming convention such as `my-app-sandbox` or `checkout-sandbox-staging` to make it immediately obvious which apps are sandboxes when switching between them in the Dashboard.
+</Tip>
+
+## Best Practices
+
+Follow these practices to get the most value out of sandbox environments while keeping your production setup clean.
+
+<AccordionGroup>
+  <Accordion title="Always test changes in sandbox first">
+    Use a sandbox app to validate every change — whether a new feature, a configuration update, or an integration with a new third party — before touching your production environment. This keeps your production configuration and data untouched during development.
+  </Accordion>
+  <Accordion title="Mirror your production configuration">
+    Set up your sandbox app to match your production app as closely as possible: the same Relay routes, the same Function code, the same webhook endpoints (pointed at a test receiver). Reliable test outcomes depend on testing under realistic conditions.
+  </Accordion>
+  <Accordion title="Keep test data in the sandbox">
+    Never use production card data or real user PII in a sandbox. Generate synthetic or provider-supplied test card numbers and data for all sandbox testing to preserve both compliance posture and user privacy.
+  </Accordion>
+  <Accordion title="Replicate settings before going live">
+    After validating your integration in sandbox, replicate the finalized configuration to your production app. Don't copy-paste API keys — create or confirm the correct production keys are in place, then deploy.
+  </Accordion>
+  <Accordion title="Check feature flags before launch">
+    If any feature flags were enabled on your sandbox app during the integration process, contact [support@evervault.com](mailto:support@evervault.com) before going live to confirm the same flags are active on your production app.
+  </Accordion>
+</AccordionGroup>
+
+## Sandbox Limitations
+
+Sandboxes simulate all card scheme and authentication behaviors. They are not connected to live payment networks. If your use case requires real-world responses — such as live card scheme data, actual ACS server responses, or authentic webhook payloads from a card network — you will need access to a production proof-of-concept (POC) environment.
+
+Contact [support@evervault.com](mailto:support@evervault.com) to request a production POC environment for live testing.

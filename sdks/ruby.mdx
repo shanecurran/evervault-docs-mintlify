@@ -1,0 +1,245 @@
+---
+title: "Evervault Ruby SDK Reference"
+sidebarTitle: "Ruby"
+description: "Install and use the Evervault Ruby SDK for server-side encryption, decryption, and Function invocation in your Ruby applications."
+---
+
+The Evervault Ruby SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, and route outbound HTTP requests through Relay — all without exposing plaintext values to third-party services. Add the gem to your project, set your App ID and API key, and the SDK handles key management and cryptography for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+<Note>
+  The Evervault Ruby SDK is open source. For the latest API additions, changelogs, and community contributions visit the [GitHub repository](https://github.com/evervault/evervault-ruby).
+</Note>
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Add the gem to your `Gemfile` or install it directly from the command line.
+
+    <CodeGroup>
+      ```ruby Gemfile
+      gem 'evervault'
+      ```
+
+      ```bash CLI
+      gem install evervault
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Initialize the SDK">
+    Set your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```ruby
+    require "evervault"
+    Evervault.app_id = "<APP_ID>"
+    Evervault.api_key = "<API_KEY>"
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `Evervault.encrypt()` to produce an Evervault-encrypted string you can store or forward safely.
+
+    ```ruby
+    encrypted = Evervault.encrypt("Hello, world!")
+    puts encrypted # ev:...
+    ```
+  </Step>
+</Steps>
+
+## Reference
+
+### `Evervault.app_id=` / `Evervault.api_key=`
+
+Configure the SDK with your App credentials. Set both values before calling any other SDK method.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+```
+
+<ParamField path="app_id" type="String" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="api_key" type="String" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+---
+
+### `Evervault.encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). Pass a String, Hash, or Array; the SDK returns the encrypted equivalent. Store the result in your database as normal — Evervault encrypted strings work across all Evervault products.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+
+encrypted = Evervault.encrypt("Hello, world!")
+```
+
+<ParamField path="data" type="String | Boolean | Number | Array | Hash" required>
+  The data to encrypt.
+</ParamField>
+
+---
+
+### `Evervault.decrypt(data)`
+
+Decrypts data previously encrypted with `encrypt()` or through [Relay](/relay). Your API key must have the `decrypt` permission to call this method.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+
+encrypted_data = Evervault.encrypt("Hello, world!")
+decrypted = Evervault.decrypt(encrypted_data)
+puts decrypted  # Hello, world!
+```
+
+<ParamField path="data" type="String | Boolean | Number | Array | Hash" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `Evervault.create_client_side_decrypt_token(payload, expiry?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+
+encrypted_data = Evervault.encrypt("Hello, world!")
+five_minutes = Time.now + 300
+
+token = Evervault.create_client_side_decrypt_token(encrypted_data, five_minutes)
+```
+
+<ParamField path="payload" type="String | Boolean | Number | Array | Hash" required>
+  The encrypted data the token is scoped to. The token can only be used to decrypt this exact payload.
+</ParamField>
+
+<ParamField path="expiry" type="Time">
+  A `Time` object representing when the token expires. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+---
+
+### `Evervault.run(functionName, payload)`
+
+Invokes an [Evervault Function](/functions) with a given payload and returns the result synchronously.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+
+result = Evervault.run("hello-function", {
+  "name": "Claude Shannon",
+  "ssn": "ev:encrypted_string"
+})
+```
+
+<ParamField path="functionName" type="String" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="payload" type="Hash" required>
+  The payload to pass to the Function. You can include Evervault-encrypted strings directly in this hash.
+</ParamField>
+
+A successful run returns a hash in the following shape:
+
+```json
+{
+  "id": "func_run_09413338da56",
+  "status": "success",
+  "result": {
+    "message": "Hello from a Function! It seems you have 14 letters in your name",
+    "name": "ev:RFVC:TTLHY04oVJlBuvPx:A7MeNriTKFES0Djl9uKaPvHCAn9PjSfOHu7tswXFCHF9:jwYKE13o3iQlr6Dn/DRk80XpNOGb:$"
+  }
+}
+```
+
+---
+
+### `Evervault.create_run_token(functionName, payload?)`
+
+Creates a single-use, 5-minute token that a client-side application can use to invoke an Evervault Function without exposing your API key.
+
+```ruby
+require "evervault"
+Evervault.app_id = "<APP_ID>"
+Evervault.api_key = "<API_KEY>"
+
+run_token = Evervault.create_run_token("hello-function", {
+  "name": "Claude Shannon",
+  "ssn": "ev:encrypted_string"
+})
+```
+
+<ParamField path="functionName" type="String" required>
+  Name of the Function the Run Token will authorize.
+</ParamField>
+
+<ParamField path="payload" type="Hash">
+  The payload the token is scoped to. If omitted, the token accepts any payload at invocation time.
+</ParamField>
+
+The SDK returns a JSON object containing the token:
+
+```json
+{
+  "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsInZlciI6IjAuMCJ9..."
+}
+```
+
+Use the token to authenticate a Function invocation from the client:
+
+```javascript
+fetch("https://api.evervault.com/functions/[function-name]/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `RunToken [run-token]`,
+  },
+  body: JSON.stringify({
+    payload: { ssn: "encrypted_string" },
+  }),
+});
+```
+
+---
+
+### `Evervault.enable_outbound_relay(decryption_domains?)`
+
+Configures your application to proxy HTTP requests through [Relay](/relay) based on the domain list in your Evervault Dashboard.
+
+<Tip>
+  Use `enable_outbound_relay` when you need to configure a third-party SDK to use Relay. For direct HTTP calls from your own code, make requests directly to the Relay endpoint URL instead.
+</Tip>
+
+```ruby
+Evervault.enable_outbound_relay()
+```
+
+<ParamField path="decryption_domains" type="String[]">
+  Explicit list of domains to proxy through Relay. Overrides the domain list configured in the Evervault Dashboard.
+</ParamField>

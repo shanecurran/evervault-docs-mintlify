@@ -1,0 +1,207 @@
+---
+title: Encrypt and Decrypt API Endpoints
+sidebarTitle: Encrypt & Decrypt
+description: Use the Evervault Encrypt API to encrypt data server-side and the Decrypt API to retrieve plaintext values. Supports strings, objects, numbers, booleans, and files.
+---
+
+The Encrypt and Decrypt endpoints let you protect and retrieve sensitive data without integrating a dedicated encryption library. Send any valid JSON value — a string, number, boolean, object, or array — and receive an encrypted equivalent in Evervault's `ev:...` token format. Pass those tokens back to the Decrypt endpoint to recover the original plaintext. For binary content, set the `Content-Type` to `application/octet-stream` and stream the file directly in the request body.
+
+<Note>
+  All requests must use HTTPS and include a valid `Authorization: Basic` header. See [Authentication](/api-reference/overview#authentication) for details on constructing your credentials.
+</Note>
+
+## POST /encrypt
+
+Encrypts the value you provide in the request body. Set `Content-Type: application/json` for JSON values or `Content-Type: application/octet-stream` for binary files.
+
+### Request
+
+<ParamField header="Content-Type" type="string" required>
+  `application/json` for JSON values. `application/octet-stream` for files.
+</ParamField>
+
+<ParamField header="X-Evervault-Data-Role" type="string">
+  Optional. The name of a Data Role to apply to the encrypted value. Data Roles control which Functions and services can decrypt the value.
+</ParamField>
+
+<ParamField body="body" type="object | array | string | number | boolean" required>
+  The JSON value to encrypt. Any valid JSON type is accepted:
+
+  - **Object / array** – each value in the structure is encrypted individually.
+  - **String** – must be enclosed in double quotes in the raw body: `"my-secret"`.
+  - **Number / boolean** – sent as-is.
+
+  For files, stream the raw binary content instead of JSON.
+</ParamField>
+
+### Response
+
+<ResponseField name="body" type="object | array | string">
+  The encrypted value in Evervault's `ev:...` token format. The shape mirrors the input — an encrypted object returns an object where each value is replaced with an `ev:...` token.
+</ResponseField>
+
+### Examples
+
+<CodeGroup>
+
+```bash Encrypt a string
+curl https://api.evervault.com/encrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '"4111111111111111"'
+```
+
+```bash Encrypt an object
+curl https://api.evervault.com/encrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cardNumber": "4111111111111111",
+    "cvv": "123"
+  }'
+```
+
+```bash Encrypt with a Data Role
+curl https://api.evervault.com/encrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -H "X-Evervault-Data-Role: card-data" \
+  -d '"4111111111111111"'
+```
+
+```bash Encrypt a file
+curl https://api.evervault.com/encrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @./sensitive-document.pdf \
+  -o encrypted-document.bin
+```
+
+</CodeGroup>
+
+**Example response — encrypted object:**
+
+```json
+{
+  "cardNumber": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2dZCWv2ZZt0u9lxf6I6EMzPEF3MZytNmtpky:/Nl5=:$",
+  "cvv": "ev:Tk9D:Xpq7mKlw2NbSrWVL:BvMeZS+b3eADXw3AAu1v0myg7J7FNzQGG4NAzUOntqlz:/Om6=:$"
+}
+```
+
+---
+
+## POST /decrypt
+
+Decrypts the Evervault-encrypted value you provide in the request body. Non-encrypted values in an object or array are returned unaltered.
+
+### Request
+
+<ParamField header="Content-Type" type="string" required>
+  `application/json` for JSON values. `application/octet-stream` for encrypted files.
+</ParamField>
+
+<ParamField body="body" type="object | array | string" required>
+  The encrypted JSON value to decrypt. Pass the full structure returned by `/encrypt` — the API decrypts each `ev:...` token and returns the plaintext equivalents.
+</ParamField>
+
+### Response
+
+<ResponseField name="body" type="object | array | string | number | boolean">
+  The decrypted value in its original form. The structure mirrors the input.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/decrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cardNumber": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2dZCWv2ZZt0u9lxf6I6EMzPEF3MZytNmtpky:/Nl5=:$",
+    "cvv": "ev:Tk9D:Xpq7mKlw2NbSrWVL:BvMeZS+b3eADXw3AAu1v0myg7J7FNzQGG4NAzUOntqlz:/Om6=:$"
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "cardNumber": "4111111111111111",
+  "cvv": "123"
+}
+```
+
+---
+
+## POST /fingerprint
+
+Generates a fingerprint for an encrypted value and returns metadata — such as the type, data role, time of encryption, and category-specific details — without accessing the plaintext. Use fingerprinting for classification and fraud-detection workflows where you need information about a value but must not decrypt it.
+
+### Request
+
+<ParamField body="token" type="string" required>
+  The `ev:...` encrypted token to fingerprint.
+</ParamField>
+
+### Response
+
+<ResponseField name="type" type="string">
+  The data type of the original value.
+
+  Possible values: `"integer"`, `"float"`, `"boolean"`, `"string"`
+</ResponseField>
+
+<ResponseField name="category" type="string">
+  The category or specific nature of the encrypted value. Returns `"card-number"` when the encrypted value is a payment card number.
+</ResponseField>
+
+<ResponseField name="encryptedAt" type="number">
+  Unix timestamp in milliseconds indicating when the value was encrypted. Only populated for values encrypted with a Data Role.
+</ResponseField>
+
+<ResponseField name="role" type="string">
+  The Data Role applied to the encrypted value, if any.
+</ResponseField>
+
+<ResponseField name="fingerprint" type="string">
+  A unique identifier for this encrypted value that stays consistent across re-encryption. Use it to detect duplicate values without decrypting.
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Category-specific metadata. For `"card-number"` values this includes the card brand and last four digits.
+</ResponseField>
+
+### Example
+
+```bash
+curl https://api.evervault.com/fingerprint \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": "ev:Tk9D:Rgz6lOzw9JaRmUML:AuLdYR+a2dZCWv2ZZt0u9lxf6I6EMzPEF3MZytNmtpky:/Nl5=:$"
+  }'
+```
+
+**Example response:**
+
+```json
+{
+  "type": "string",
+  "category": "card-number",
+  "encryptedAt": 1711633194688,
+  "role": "card-data",
+  "fingerprint": "fp_a1b2c3d4e5f6",
+  "metadata": {
+    "brand": "visa",
+    "lastFour": "1111"
+  }
+}
+```
+
+---
+
+## File encryption notes
+
+<Tip>
+  When encrypting files, set `Content-Type: application/octet-stream` and stream the raw binary body. The encrypted response is also binary — save it to a file rather than parsing it as JSON. Send the same binary blob back to `/decrypt` with the same `Content-Type` to recover the original file.
+</Tip>

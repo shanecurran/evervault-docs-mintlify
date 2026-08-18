@@ -1,0 +1,117 @@
+---
+title: "Running ASV Scans for PCI DSS Compliance"
+sidebarTitle: "ASV Scans"
+description: "Use Evervault's built-in ASV scanning to identify security weaknesses in your public-facing systems and meet your quarterly PCI DSS scan requirements."
+---
+
+Approved Scanning Vendor (ASV) scans identify security weaknesses and other flaws in your public-facing systems. PCI DSS requires you to submit a passing ASV scan every 90 days — and Evervault recommends running them monthly so your team can catch and resolve issues well before the deadline. You can run scans, browse history, and download results to share with auditors, all from the Evervault Dashboard.
+
+## Getting started
+
+Before you can run your first scan, you need to set up your ASV Scans account in the Dashboard. This takes only a few minutes.
+
+<Steps>
+  <Step title="Open the ASV Scans tab">
+    Log in to the [Evervault Dashboard](https://app.evervault.com/) and navigate to the **ASV Scans** tab in the sidebar.
+  </Step>
+  <Step title="Click Get started">
+    Select **Get started** to begin the setup wizard.
+  </Step>
+  <Step title="Fill in your company details">
+    Enter your company name, estimated IP count, and any other requested information about your scanning environment.
+  </Step>
+  <Step title="Submit and wait for confirmation">
+    Submit your details. Evervault will review your submission and contact you to confirm your account is ready for scanning.
+  </Step>
+</Steps>
+
+## Adding targets
+
+A **target** defines the IPv4 addresses (or address ranges) and DNS names you want to scan. You can group multiple IPs and hostnames into a single target for convenience, and you can create as many targets as your environment requires.
+
+<Steps>
+  <Step title="Click + New target">
+    On the **ASV Scans** page, click **+ New target** to open the target creation form.
+  </Step>
+  <Step title="Name your target">
+    Give the target a descriptive name that identifies the system or environment it covers.
+  </Step>
+  <Step title="Add hosts">
+    Enter the IPv4 addresses and DNS names you want to include in this target. Add as many as needed.
+  </Step>
+  <Step title="Create the target">
+    Click **Create target** to save it. You can edit the name, description, and hosts for any target until it has been scanned.
+  </Step>
+</Steps>
+
+<Warning>
+After a target has been scanned, it becomes **locked** — you can no longer edit its name, description, or hosts. Make sure your target is correctly configured before running a scan against it.
+</Warning>
+
+### Which hosts should I scan?
+
+Generally, scan any system — such as firewalls, routers, web servers, and application servers — that stores, processes, or transmits cardholder data (CHD), or that could otherwise affect the security of CHD. When using Evervault for card collection, that means scanning the hosts that serve or call the iframe used to collect card information.
+
+<Note>
+Subdomains are **not** scanned automatically. Add each subdomain you need to cover as a separate entry. For example, if you need to scan both `example.com` and `app.example.com`, add them individually rather than relying on `example.com` to cover both.
+</Note>
+
+## Running a scan
+
+Once your targets are configured, you are ready to run your first scan.
+
+<Steps>
+  <Step title="Click + New scan">
+    From the **ASV Scans** page, click **+ New scan** and select the targets you want to include.
+  </Step>
+  <Step title="Allowlist Evervault's scanner IP range (if needed)">
+    If your domains are not publicly accessible, add `38.123.140.0/25` to your allowlist so Evervault's scanner can reach them.
+  </Step>
+  <Step title="Wait for the scan to complete">
+    Scan times vary depending on the number of targets, hosts, and the responsiveness of the external systems being scanned. Expect scans to take up to 2 or more hours. You can monitor progress in the Dashboard.
+  </Step>
+  <Step title="Review and act on results">
+    Once the scan completes, review the results in the Dashboard. You can rerun a scan as many times as needed at no extra cost, and you can also skip any queued or in-progress scans if necessary.
+  </Step>
+</Steps>
+
+### How often should you run scans?
+
+PCI DSS requires a passing scan at least once every 90 days. However, Evervault strongly recommends running scans **monthly**. More frequent scanning gives your team earlier visibility into new vulnerabilities and more time to remediate issues before a quarterly deadline.
+
+## Evaluating and using results
+
+After a scan completes, results appear directly in the Evervault Dashboard. Vulnerabilities are highlighted by severity, and you can click any finding to view a detailed description, recommended fix, and the option to request an exception.
+
+<Info>
+Exceptions are typically reviewed within 24 hours. While awaiting a decision, you can continue remediating other findings and rerunning scans as needed.
+</Info>
+
+### Downloading reports
+
+Export your scan results in multiple formats to share with auditors or your internal security team:
+
+| Format | Use case |
+|---|---|
+| **PDF** | Human-readable report suitable for sharing with QSAs and stakeholders |
+| **JSON** | Machine-readable results for integration with internal tooling or SIEM platforms |
+| **Attestation report** | Formal PCI DSS attestation document for your compliance records |
+| **Executive Summary** | High-level overview of scan results for leadership and board reporting |
+
+<Tip>
+If you are working with a Qualified Security Assessor (QSA), the Attestation and Executive Summary reports contain the information required for compliance with **PCI DSS 4.0 Requirement 11.3.2.1**.
+</Tip>
+
+### What to do if a scan fails
+
+If a scan returns a failing result, you need to remediate the **high** and **medium** severity issues identified before resubmitting. Work through each finding using the fix recommendations in the Dashboard, then rerun the scan. There is no additional cost for reruns.
+
+## ASV scan webhooks
+
+Scan times vary, so you may not want to poll the Dashboard manually. Evervault supports [webhooks](/developers/webhooks) for ASV scan events, allowing you to trigger automated workflows as soon as a scan finishes or a report is created.
+
+Common uses include:
+
+- **Slack notifications** — Alert your security or engineering team the moment a scan completes.
+- **Ticketing system integration** — Automatically open tickets for new vulnerabilities in Jira, Linear, or similar tools.
+- **CI/CD pipeline gates** — Block deployments if a scan uncovers new high-severity findings.

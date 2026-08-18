@@ -1,0 +1,586 @@
+---
+title: Evervault CLI Reference
+sidebarTitle: CLI
+description: The Evervault CLI lets you manage Relays, Functions, and Enclaves from your terminal—including encrypting data, deploying code, and managing environment variables.
+---
+
+The Evervault CLI is the primary interface for managing your Evervault integration from the terminal. Use it to encrypt and decrypt data, configure and deploy Relays, scaffold and deploy Functions, and build and operate Enclaves — all from your CI pipeline or local shell.
+
+## Installation
+
+Run the install script to download and install the latest major version:
+
+```bash
+sh <(curl https://cli.evervault.com/v4/install -sL)
+```
+
+<Note>
+  Run this same command to upgrade from a previous major version. The `ev update` command only upgrades within the current major version.
+</Note>
+
+### Updating
+
+Update to the latest release within the current major version:
+
+```bash
+ev update
+```
+
+---
+
+## Authentication
+
+Set the following environment variables before running any CLI command:
+
+<ParamField path="EV_API_KEY" type="string" required>
+  An [API Key](/developers/api-keys) with the appropriate permissions, created in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="EV_APP_UUID" type="string" required>
+  Your App ID, found on the app Settings page in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+```bash
+export EV_API_KEY="ev:key:..."
+export EV_APP_UUID="app_..."
+```
+
+---
+
+## Global flags
+
+These flags work on every CLI command:
+
+| Flag | Description |
+|------|-------------|
+| `--help` | Show help for the command. |
+| `--verbose` | Print verbose logs. |
+| `--json` | Output the response in JSON format. |
+
+---
+
+## encrypt
+
+Encrypts data using the Evervault API. Strings must be enclosed in double quotes because they are valid JSON values.
+
+```bash
+ev encrypt --data "Hello, world!"
+```
+
+**Options**
+
+| Option | Required | Description |
+|--------|----------|-------------|
+| `--data` | Yes | A valid JSON value to encrypt — Object, Array, Number, Boolean, or String (strings in double quotes). |
+
+---
+
+## decrypt
+
+Decrypts a previously encrypted Evervault ciphertext using the Evervault API.
+
+```bash
+ev decrypt --data "ev:Tk9D:GWgxSXezEFNw10..."
+```
+
+**Options**
+
+| Option | Required | Description |
+|--------|----------|-------------|
+| `--data` | Yes | The encrypted JSON value to decrypt. |
+
+---
+
+## relay
+
+Manage your Relays in a continuous integration environment. Check your `relay.json` into version control to version your Relay configuration.
+
+### relay create
+
+Creates a new Evervault Relay and generates a `relay.json` configuration file. The CLI prompts you for the relay destination URL.
+
+```bash
+ev relay create
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--out` | Path to write `relay.json` to. Defaults to `relay.json`. |
+
+### relay deploy
+
+Deploys changes to your [Relay](/relay) based on the `relay.json` configuration file.
+
+```bash
+ev relay deploy
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--file` | Path to the Relay config file. Defaults to `relay.json`. |
+
+### relay.json
+
+The `relay.json` file defines your Relay's behavior — its destination, routes, and per-route transformations.
+
+```json
+{
+  "id": "relay_destination_de582ef10c16",
+  "app": "app_ddfbbn7n841e",
+  "destinationDomain": "example.com",
+  "evervaultDomain": "example-com-app-relay.evervault.app",
+  "encryptEmptyStrings": true,
+  "authentication": null,
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/checkout",
+      "request": [
+        {
+          "action": "encrypt",
+          "selections": [
+            {
+              "type": "json",
+              "selector": "$.cardNumber"
+            }
+          ]
+        }
+      ],
+      "response": [
+        {
+          "action": "decrypt",
+          "selections": [
+            {
+              "type": "json",
+              "selector": "$..*"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `id` | The Relay ID. |
+| `app` | The App ID the Relay belongs to. |
+| `destinationDomain` | The destination the Relay forwards requests to. |
+| `evervaultDomain` | The Evervault domain for the Relay. |
+| `encryptEmptyStrings` | Whether to encrypt empty strings. |
+| `authentication` | Authentication method. Set to `"api-key"` to enable API key authentication. |
+| `routes[].method` | HTTP method to match. |
+| `routes[].path` | Path to match. |
+| `routes[].request` | Transformations applied to the request payload. |
+| `routes[].response` | Transformations applied to the response payload. |
+| `selections[].type` | Data source: `json`, `form`, or `header`. |
+| `selections[].selector` | JSONPath expression selecting fields to transform. |
+| `action` | Transformation to apply: `encrypt` or `decrypt`. |
+
+---
+
+## function
+
+Deploy and manage Evervault Functions from the CLI.
+
+### function init
+
+Scaffolds a "hello world" Function in the current directory or a specified subdirectory.
+
+```bash
+ev function init
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--dir` | Directory to initialize the function into. Defaults to a subdirectory named after the function. |
+| `--force` | Overwrite an existing directory at the target location. |
+
+### function create-toml
+
+Creates a starter `function.toml` configuration file in the current directory.
+
+```bash
+ev function create-toml
+```
+
+### function deploy
+
+Deploys a Function from the source code in the current directory. A valid `function.toml` must be present.
+
+```bash
+ev function deploy
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--background` | Begin the deployment and exit without waiting for it to complete. Recommended in CI/CD environments. |
+| `--name` | Name of the Function to deploy. Defaults to the function defined in `function.toml`. |
+
+### function env
+
+Manage environment variables for a Function. Some variables are reserved and immutable.
+
+```bash
+ev function env (get|set|delete) [FLAGS] [OPTIONS]
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--secret` | Mark the variable as a secret, encrypting it and making it irretrievable. Secrets are decrypted at function runtime. |
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--name` | Name of the Function. Defaults to the function in `function.toml`. |
+| `--key` | Key of the environment variable. |
+| `--value` | Value of the environment variable. |
+
+**Examples**
+
+```bash
+# Set a variable
+ev function env set --key DATABASE_URL --value "postgres://..."
+
+# Set a secret
+ev function env set --key API_SECRET --value "sk_live_..." --secret
+
+# Get all variables
+ev function env get
+
+# Delete a variable
+ev function env delete --key DATABASE_URL
+```
+
+### function delete
+
+Deletes a Function.
+
+```bash
+ev function delete [FLAGS] [OPTIONS]
+```
+
+**Flags**
+
+| Flag | Description |
+|------|-------------|
+| `--force` | Skip the confirmation dialogue. |
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--name` | Name of the Function to delete. Defaults to the function in `function.toml`. |
+
+### function run
+
+Invokes a named Function from the CLI using a JSON payload.
+
+<Warning>
+  This command does **not** automatically encrypt the payload before sending it to the Function.
+</Warning>
+
+```bash
+ev function run [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--name` | Name of the Function to invoke. Defaults to the function in `function.toml`. |
+| `--data` | JSON payload to send to the Function. |
+| `--async` | Run the Function asynchronously. |
+
+**Example**
+
+```bash
+ev function run --name my-function --data '{"message": "hello"}'
+```
+
+---
+
+## enclave
+
+Build, deploy, and operate Evervault Enclaves. The CLI is the primary interface for the full Enclave lifecycle.
+
+### enclave init
+
+Creates an Enclave and generates an `enclave.toml` in the current directory. By default, also generates a signing key pair.
+
+```bash
+ev enclave init --name <ENCLAVE_NAME>
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--name` | Name of the Enclave. |
+| `--port` | Port the in-Enclave service listens on. Defaults to the last exposed port in the Dockerfile. |
+| `--file` | Dockerfile to build the Enclave from. |
+| `--healthcheck` | Path for in-Enclave healthcheck probes (runs every second). |
+| `--healthcheck-port` | Port for healthchecks. Defaults to the request port. |
+| `--debug` | Enable debug mode to access in-Enclave logs. |
+| `--egress` | Enable network egress. Default egress port is 443. |
+| `--egress-destinations` | Comma-separated list of allowed egress domains. Defaults to all (`*`). |
+| `--private-key` | Path to an existing signing key. |
+| `--signing-cert` | Path to an existing signing certificate. |
+| `--disable-api-key-auth` | Disable API key authentication. |
+| `--trusted-headers` | Headers to persist without redaction in transaction logs. |
+| `--disable-tls-termination` | Disable TLS termination in the data plane (enables mTLS or custom certificates). |
+| `--forward-proxy-protocol` | Forward client IP via HAProxy Proxy Protocol v2 (requires `--disable-tls-termination`). |
+| `--desired-replicas` | Number of deployment replicas. Defaults to 2. |
+| `--max-concurrent-connections` | Cap on concurrent connections in the data plane. |
+| `--max-concurrent-handshakes` | Max concurrent TLS handshakes. Must not exceed `--max-concurrent-connections`. |
+| `--handshake-timeout` | TLS handshake timeout in milliseconds. |
+| `-o, --output` | Directory to write `enclave.toml` to. Defaults to the current directory. |
+
+### enclave build
+
+Builds an Enclave Image File (EIF) from your Dockerfile. Mirrors `docker build` but outputs an EIF instead of a Docker image. Requires `enclave.toml`.
+
+```bash
+ev enclave build [OPTIONS] [CONTEXT_PATH]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `CONTEXT_PATH` | Docker build context path. Defaults to the current directory. |
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+| `-f, --file` | Path to the Dockerfile. Defaults to `./Dockerfile`. |
+| `-o, --output` | Directory to save the processed Dockerfile and EIF. |
+| `--private-key` | Private key for signing the EIF. |
+| `--signing-cert` | Certificate corresponding to the private key. |
+| `--build-arg` | Build-time arguments passed to Docker. |
+| `--build-secret` | Build-time secrets passed to Docker (similar to `docker --secret`). |
+| `--from-existing` | Build from `enclave.Dockerfile` for reproducibility. |
+| `--reproducible` | Build with reproducible measures. |
+| `--no-cache` | Disable Docker build cache. |
+
+### enclave cert new
+
+Creates a new Enclave signing certificate and private key.
+
+```bash
+ev enclave cert new [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-o, --output` | Directory to save the credentials. Defaults to the current directory. |
+| `--subj` | Distinguished name for the certificate (e.g. `/CN=EV/C=IE/ST=LEI/L=DUB/O=Evervault/OU=Eng`). |
+
+### enclave cert upload
+
+Uploads a signing certificate's metadata to the Evervault API so it can be used in the `cert lock` command.
+
+<Note>
+  Certificate metadata is uploaded automatically when you deploy an Enclave. Only use this command if you want to lock deployments to a certificate before its first deployment.
+</Note>
+
+```bash
+ev enclave cert upload [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-p, --cert_path` | Path to the signing certificate. Defaults to the path in `enclave.toml`. |
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+
+### enclave cert lock
+
+Interactive prompt to lock an Enclave to specific signing certificates. Deployments fail if the signing certificate is not in the locked list. If no certificates are locked, any certificate may be used.
+
+```bash
+ev enclave cert lock [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+
+### enclave delete
+
+Deletes the Enclave defined in a given `enclave.toml`.
+
+```bash
+ev enclave delete [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+| `--enclave-uuid` | UUID of the Enclave to delete. |
+| `--background` | Perform the deletion in the background. |
+| `--force` | Skip the confirmation dialogue. Use with caution. |
+
+### enclave deploy
+
+Deploys the Enclave defined in `enclave.toml`. By default, performs a fresh build. Pass `--eif-path` to skip the build and deploy a prebuilt EIF.
+
+```bash
+ev enclave deploy [OPTIONS] [CONTEXT_PATH]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `CONTEXT_PATH` | Docker build context path. Defaults to the current directory. |
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+| `--eif-path` | Path to a prebuilt EIF. Skips the build step. |
+| `-f, --file` | Dockerfile path. Overrides the Dockerfile in `enclave.toml`. |
+| `--private-key` | Private key for signing the EIF. |
+| `--signing-cert` | Certificate for signing the EIF. |
+| `--build-arg` | Build-time arguments for Docker. |
+| `--build-secret` | Build-time secrets for Docker. |
+| `--from-existing` | Build from `enclave.Dockerfile` for reproducibility. |
+| `--reproducible` | Build with reproducible measures. |
+| `--healthcheck` | Healthcheck endpoint for the deployment. |
+| `--no-cache` | Disable Docker build cache. |
+
+### enclave restart
+
+Redeploys the Enclave with the same image as the current deployment but picks up the latest environment variables and secrets. Does not change PCRs.
+
+```bash
+ev enclave restart [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `-c, --config` | Path to `enclave.toml`. Defaults to `./enclave.toml`. |
+| `--enclave-uuid` | UUID of the Enclave to restart. |
+| `--background` | Perform the restart in the background. |
+
+### enclave describe
+
+Retrieves the PCR measurements from an existing EIF.
+
+```bash
+ev enclave describe [OPTIONS] [EIF_PATH]
+```
+
+**Arguments**
+
+| Argument | Description |
+|----------|-------------|
+| `EIF_PATH` | Path to the EIF to describe. |
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--no-cache` | Disable Docker build cache. |
+
+### enclave list enclaves
+
+Lists all Enclaves in your app.
+
+```bash
+ev enclave list enclaves
+```
+
+### enclave list deployments
+
+Lists all deployments for an Enclave.
+
+```bash
+ev enclave list deployments [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--enclave-uuid` | UUID of the Enclave to list deployments for. |
+
+### enclave logs
+
+Streams logs for an Enclave. Only available for Enclaves with debug mode enabled.
+
+```bash
+ev enclave logs [OPTIONS]
+```
+
+**Options**
+
+| Option | Description |
+|--------|-------------|
+| `--enclave-uuid` | UUID of the Enclave to retrieve logs for. |
+| `-c, --config` | Path to the local Enclave config. |
+| `--start-time` | Start time in milliseconds since the Unix epoch. |
+| `--end-time` | End time in milliseconds since the Unix epoch. |
+
+### enclave env add
+
+Adds an environment variable to an Enclave.
+
+```bash
+ev enclave env add --key <ENV_KEY> --value <SECRET_VALUE>
+```
+
+**Flags**
+
+| Flag | Required | Description |
+|------|----------|-------------|
+| `--key` | Yes | Key of the environment variable. |
+| `--value` | Yes | Value of the environment variable. |
+| `--secret` | No | Encrypts the variable at rest. |
+
+### enclave env delete
+
+Permanently deletes an environment variable from an Enclave.
+
+```bash
+ev enclave env delete --key <ENV_KEY>
+```
+
+**Flags**
+
+| Flag | Required | Description |
+|------|----------|-------------|
+| `--key` | Yes | Key of the environment variable to delete. |
+
+### enclave env get
+
+Retrieves all environment variables for an Enclave in JSON format.
+
+```bash
+ev enclave env get
+```

@@ -1,0 +1,442 @@
+---
+title: "Evervault Node.js SDK Reference"
+sidebarTitle: "Node.js"
+description: "Install and use the Evervault Node.js SDK for server-side encryption, decryption, Function invocation, and Relay proxy integration in your Node.js backend."
+---
+
+The Evervault Node.js SDK lets you encrypt sensitive data on your server, invoke Evervault Functions, and route outbound requests through Relay — all without shipping plaintext values to third-party services. Install it from npm, initialize it with your App ID and API key, and the SDK handles key management and cryptographic operations for you.
+
+<Warning>
+  Encrypting and decrypting data with a backend SDK means your server handles plaintext, which may increase your compliance scope. Where possible, use [Relay](/relay) or a [Client-Side SDK](/sdks) to encrypt data before it reaches your servers.
+</Warning>
+
+## Getting Started
+
+<Steps>
+  <Step title="Install the SDK">
+    Install the Evervault SDK from npm using your preferred package manager.
+
+    <CodeGroup>
+      ```bash npm
+      npm install @evervault/sdk
+      ```
+
+      ```bash yarn
+      yarn add @evervault/sdk
+      ```
+
+      ```bash pnpm
+      pnpm add @evervault/sdk
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Initialize the SDK">
+    Require the SDK and create a client using your App ID and API key. Retrieve both from the [Evervault Dashboard](https://app.evervault.com).
+
+    ```javascript
+    const Evervault = require("@evervault/sdk");
+    const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+    ```
+  </Step>
+
+  <Step title="Encrypt your first value">
+    Call `encrypt()` to produce an Evervault-encrypted string that you can store or forward safely.
+
+    ```javascript
+    const encrypted = await evervault.encrypt("Hello, world!");
+    console.log(encrypted); // ev:...
+    ```
+  </Step>
+</Steps>
+
+## Relay Proxies
+
+When you need to send encrypted data to a third-party API and have Relay decrypt it in transit, use `createRelayHttpsAgent()` to obtain a pre-configured `HTTPSProxyAgent`. The agent uses the HTTP CONNECT protocol to tunnel the request through Relay. Pass the target URL directly — not the Relay URL.
+
+**With the Stripe SDK:**
+
+```javascript
+const httpsAgent = evervault.createRelayHttpsAgent();
+
+const stripe = Stripe("sk_test_...", {
+  maxNetworkRetries: 1,
+  httpAgent: httpsAgent,
+  timeout: 1000,
+  host: "api.example.com",
+  port: 123,
+  telemetry: true,
+});
+```
+
+**With axios:**
+
+```javascript
+const httpsAgent = evervault.createRelayHttpsAgent();
+const payload = { sensitiveField: "sensitive value" };
+
+const response = await axios.post("https://example.com", payload, {
+  httpsAgent,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+```
+
+## Reference
+
+### `new Evervault(appId, apiKey, options?)`
+
+Initialize the SDK with your App credentials. All subsequent SDK calls are made through the returned instance.
+
+```javascript
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+```
+
+<ParamField path="appId" type="String" required>
+  Your Evervault App's ID, found in the [Evervault Dashboard](https://app.evervault.com).
+</ParamField>
+
+<ParamField path="apiKey" type="String" required>
+  Your Evervault App's API key. Keep this secret and out of client-side code.
+</ParamField>
+
+<ParamField path="options" type="Object">
+  An optional configuration object.
+
+  <Expandable title="options properties">
+    <ParamField path="options.httpAgent" type="http.Agent">
+      A custom Node.js [HTTP Agent](https://nodejs.org/api/http.html#class-httpagent) for all outbound HTTP SDK requests. Useful for mocking during local development — do not use in production.
+    </ParamField>
+
+    <ParamField path="options.httpsAgent" type="https.Agent">
+      A custom Node.js [HTTPS Agent](https://nodejs.org/api/https.html#class-httpsagent) for all outbound HTTPS SDK requests. Use this for connection pooling, keep-alive settings, or routing SDK traffic through a corporate proxy.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Using a Custom Agent
+
+Pass a custom agent to control connection behavior for all SDK requests — for example, to enable keep-alive or to route through a corporate proxy.
+
+```javascript
+const https = require("https");
+const Evervault = require("@evervault/sdk");
+
+// Keep connections alive to reduce latency on subsequent requests
+const agent = new https.Agent({ keepAlive: true });
+
+const evervault = new Evervault("<APP_ID>", "<API_KEY>", { httpsAgent: agent });
+```
+
+Route SDK requests through an HTTP proxy using [https-proxy-agent](https://www.npmjs.com/package/https-proxy-agent):
+
+```javascript
+const { HttpsProxyAgent } = require("https-proxy-agent");
+const Evervault = require("@evervault/sdk");
+
+const agent = new HttpsProxyAgent("https://proxy.example.com:8080");
+
+const evervault = new Evervault("<APP_ID>", "<API_KEY>", { httpsAgent: agent });
+```
+
+---
+
+### `encrypt(data)`
+
+Encrypts data using [Evervault Encryption](/developers/evervault-encryption). Pass a primitive or object to encrypt field values; pass a `Buffer` to encrypt an entire file. Store the returned ciphertext in your database or file storage as normal — Evervault encrypted strings work across all Evervault products.
+
+<Info>
+  File Encryption is currently in Beta. Encrypted files can only be decrypted using [Relay](/relay).
+</Info>
+
+```javascript
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+// Encrypt a string
+const encrypted = await evervault.encrypt("Hello, world!");
+
+// Encrypt a file
+const fileContents = fs.readFileSync("<input-file>");
+const encryptedFile = await evervault.encrypt(fileContents);
+fs.writeFileSync("<output-file>", encryptedFile);
+```
+
+<ParamField path="data" type="String | Boolean | Number | Object | Buffer" required>
+  The data to encrypt. Pass a `Buffer` to encrypt a file.
+</ParamField>
+
+---
+
+### `decrypt(data)`
+
+Decrypts data previously encrypted with `encrypt()` or through [Relay](/relay). Your API key must have the `decrypt` permission to call this method.
+
+```javascript
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+const encrypted = await evervault.encrypt("Hello, world!");
+const decrypted = await evervault.decrypt(encrypted);
+console.log(decrypted);
+// Hello, world!
+```
+
+<ParamField path="data" type="String | Object | Buffer" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+<Warning>
+  **PCI & HIPAA Compliance:** Decrypting data with a backend SDK is not permitted under PCI or HIPAA compliance use cases, because doing so brings plaintext onto your server. Instead:
+  - Use [Relay](/relay) to decrypt data before it reaches third-party services.
+  - Use [Functions](/functions) or [Enclaves](/enclaves) to process encrypted data in an isolated environment.
+</Warning>
+
+---
+
+### `createClientSideDecryptToken(payload, timeToLive?)`
+
+Creates a short-lived, payload-scoped token that a frontend application can use to decrypt specific encrypted values via the Evervault client-side SDK. Tokens live for 5 minutes by default; the maximum lifetime is 10 minutes.
+
+```javascript
+const encryptedData = await evervault.encrypt("foo");
+const now = new Date();
+const timeInFiveMinutes = now.setMinutes(now.getMinutes() + 5);
+
+const token = await evervault.createClientSideDecryptToken(
+  encryptedData,
+  timeInFiveMinutes
+);
+```
+
+<ParamField path="payload" type="String | Object | Buffer" required>
+  The encrypted data the token is scoped to. The token can only decrypt this exact payload.
+</ParamField>
+
+<ParamField path="timeToLive" type="Number">
+  Unix timestamp (ms) at which the token expires. Defaults to 5 minutes from now; maximum is 10 minutes from now.
+</ParamField>
+
+---
+
+### `functions.run(functionName, data)`
+
+Invokes an Evervault [Function](/functions) with a given payload and returns the result synchronously.
+
+```javascript
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+const result = await evervault.functions.run("hello-function", {
+  name: "Claude Shannon",
+  ssn: "ev:encrypted_string",
+});
+```
+
+<ParamField path="functionName" type="String" required>
+  The name of the Evervault Function to invoke.
+</ParamField>
+
+<ParamField path="data" type="Object" required>
+  The payload to pass to the Function. You can include Evervault-encrypted strings directly in this object.
+</ParamField>
+
+A successful run returns an object in the following shape:
+
+```json
+{
+  "id": "func_run_09413338da56",
+  "status": "success",
+  "result": {
+    "message": "Hello from a Function! It seems you have 14 letters in your name",
+    "name": "ev:RFVC:TTLHY04oVJlBuvPx:A7MeNriTKFES0Djl9uKaPvHCAn9PjSfOHu7tswXFCHF9:jwYKE13o3iQlr6Dn/DRk80XpNOGb:$"
+  }
+}
+```
+
+---
+
+### `createRunToken(functionName, data?)`
+
+Creates a single-use, 5-minute token that a client-side application can use to invoke an Evervault Function without exposing your API key.
+
+```javascript
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+const runToken = await evervault.createRunToken("hello-function", {
+  name: "Claude Shannon",
+  ssn: "ev:encrypted_string",
+});
+```
+
+<ParamField path="functionName" type="String" required>
+  The name of the Function the Run Token will authorize.
+</ParamField>
+
+<ParamField path="data" type="Object">
+  The payload the token is scoped to. If omitted, the token accepts any payload at invocation time.
+</ParamField>
+
+The SDK returns a JSON object containing the token:
+
+```json
+{
+  "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsInZlciI6IjAuMCJ9..."
+}
+```
+
+Use the token to authenticate a Function invocation from the client:
+
+```javascript
+fetch("https://api.evervault.com/functions/[function-name]/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `RunToken [run-token]`,
+  },
+  body: JSON.stringify({
+    payload: {
+      ssn: "encrypted_string",
+    },
+  }),
+});
+```
+
+---
+
+### `enableOutboundRelay(options?)`
+
+Globally patches Node.js's `https` module so that all outbound requests to your configured Relay domains are automatically proxied through Relay.
+
+<Tip>
+  Prefer `createRelayHttpsAgent()` when your HTTP client supports the Node.js Agent interface — it gives you more granular control over which requests are proxied.
+</Tip>
+
+```javascript
+await evervault.enableOutboundRelay();
+```
+
+<ParamField path="options.decryptionDomains" type="String[]">
+  An explicit list of domains to proxy through Relay. Overrides the domain list configured in the Evervault Dashboard.
+</ParamField>
+
+<ParamField path="options.debugRequests" type="Boolean">
+  When `true`, logs each request domain and whether it was sent through Relay.
+</ParamField>
+
+---
+
+### `createRelayHttpsAgent()`
+
+Returns a pre-configured `HTTPSProxyAgent` for Relay. Pass it to any HTTP client that accepts a Node.js Agent — for example, axios, node-fetch, or the Stripe SDK — to route specific requests through Relay without globally patching the `https` module.
+
+```javascript
+const axios = require("axios");
+const httpsAgent = evervault.createRelayHttpsAgent();
+
+const payload = { sensitiveField: "sensitive value" };
+const response = await axios.post("https://example.com", payload, {
+  httpsAgent,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+```
+
+---
+
+### `createEnclaveHttpsAgent(enclaveAttestationData?, attestationBindings)`
+
+Returns an HTTPS Agent that attests all TLS connections to your Evervault Enclave. On each connection the agent verifies the attestation document and, when PCRs are provided, checks that the measurements match exactly. See [Enclave TLS Attestation](/enclaves#attestation) for background.
+
+```javascript
+const AttestationBindings = require("@evervault/attestation-bindings");
+
+const enclaveHttpsAgent = await evervault.createEnclaveHttpsAgent(
+  {},
+  AttestationBindings
+);
+
+const response = await axios.post(
+  "https://my-enclave.my-app.enclave.evervault.com",
+  encrypted,
+  {
+    httpsAgent: enclaveHttpsAgent,
+  }
+);
+```
+
+<ParamField path="enclaveAttestationData" type="Object">
+  A map of Enclave names to their expected PCR values or callbacks that resolve to PCR values. Accepts a single object or an array of objects to allow PCR rollover across deployments. When omitted, the attestation document and its signature are validated but individual PCR values are not checked.
+
+  <Expandable title="PCR properties">
+    <ParamField path="enclaveAttestationData.[enclaveName].pcr0" type="String">
+      Expected PCR0 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclaveAttestationData.[enclaveName].pcr1" type="String">
+      Expected PCR1 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclaveAttestationData.[enclaveName].pcr2" type="String">
+      Expected PCR2 value for the named Enclave.
+    </ParamField>
+    <ParamField path="enclaveAttestationData.[enclaveName].pcr8" type="String">
+      Expected PCR8 value for the named Enclave.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="attestationBindings" type="Object" required>
+  The `@evervault/attestation-bindings` npm package. For testing, supply a mock object with a single async `attestEnclave` function.
+</ParamField>
+
+#### Using Static PCRs
+
+Hardcode known PCR values for the simplest possible setup. Note that your client will fall out of sync whenever you redeploy the Enclave, so this approach is not recommended for production.
+
+```javascript
+const AttestationBindings = require("@evervault/attestation-bindings");
+
+const enclaveHttpsAgent = await evervault.createEnclaveHttpsAgent(
+  {
+    "my-enclave": {
+      pcr0: "...",
+      pcr1: "...",
+      pcr2: "...",
+      pcr8: "...",
+    },
+  },
+  AttestationBindings
+);
+```
+
+#### Using a Dynamic PCR Provider
+
+Fetch the current PCRs from the Evervault API on each connection so that your client automatically stays in sync when the Enclave is redeployed.
+
+```javascript
+const AttestationBindings = require("@evervault/attestation-bindings");
+const axios = require("axios");
+
+async function resolveEnclavePCRsFromEvervaultAPI() {
+  const { data: responseBody } = await axios.get(
+    "https://api.evervault.com/enclaves/my-enclave/attestation",
+    {
+      headers: {
+        "x-evervault-app-id": "app_1234", // replace with your App UUID
+      },
+    }
+  );
+  // The API responds: { "data": [{ "pcr0": "...", ... }] }
+  return responseBody.data;
+}
+
+const enclaveHttpsAgent = await evervault.createEnclaveHttpsAgent(
+  {
+    "my-enclave": resolveEnclavePCRsFromEvervaultAPI,
+  },
+  AttestationBindings
+);
+```

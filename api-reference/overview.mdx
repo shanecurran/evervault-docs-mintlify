@@ -1,0 +1,134 @@
+---
+title: Evervault REST API Overview and Authentication
+sidebarTitle: Overview
+description: The Evervault REST API provides HTTP endpoints for encryption, card payments, Relays, Functions, and more. Authenticate using HTTP Basic auth with your App ID and API key.
+---
+
+The Evervault REST API is a resource-oriented HTTP API that lets you interact with your Evervault apps programmatically. All responses are JSON-encoded and follow standard HTTP status codes and verbs. You can use the API to encrypt and decrypt data, manage Relay configurations, invoke Functions, run 3D Secure sessions, provision network tokens, register cards for automatic updates, and more.
+
+## Base URL
+
+All API requests go to the following base URL:
+
+```
+https://api.evervault.com
+```
+
+## Authentication
+
+The Evervault API authenticates requests using [HTTP Basic Auth](http://en.wikipedia.org/wiki/Basic_access_authentication). Provide your **App ID** as the username and your **API key** as the password. All requests must be made over HTTPS — plaintext HTTP is not supported.
+
+<Steps>
+  <Step title="Find your App ID">
+    Sign in to the [Evervault Dashboard](https://app.evervault.com) and locate your App ID in the app settings.
+  </Step>
+  <Step title="Create an API key">
+    Go to **App Settings → API Keys** and click **Create Key**. Scope the key to only the actions and resources it needs. Copy the plaintext value — it is only shown once.
+  </Step>
+  <Step title="Build the Authorization header">
+    Concatenate your App ID and API key with a colon (`app_123:ev_key_abc`), base64-encode the result, then set it as an `Authorization: Basic` header.
+  </Step>
+</Steps>
+
+If you construct the `Authorization` header manually, follow these steps:
+
+1. Combine: `app_id:api_key` — for example, `app_52345:ev_prod_abc123`
+2. Base64-encode the combined string.
+3. Prefix with `Basic `: `Authorization: Basic YXBwXzUyMzQ1OmV2X3Byb2RfYWJjMTIz`
+
+<Warning>
+  Keep your API keys secret. Never store them in public repositories, client-side code, or plain-text configuration files. Use environment variables or a secrets manager instead.
+</Warning>
+
+### Example request
+
+The example below uses `curl`'s built-in `-u` flag, which handles base64 encoding automatically:
+
+```bash
+curl https://api.evervault.com/encrypt \
+  -u "app_52345:ev_prod_abc123" \
+  -H "Content-Type: application/json" \
+  -d '"sensitive-value"'
+```
+
+If you prefer to set the `Authorization` header directly:
+
+```bash
+# 1. Base64-encode your credentials
+CREDENTIALS=$(echo -n "app_52345:ev_prod_abc123" | base64)
+
+# 2. Pass the encoded header
+curl https://api.evervault.com/encrypt \
+  -H "Authorization: Basic $CREDENTIALS" \
+  -H "Content-Type: application/json" \
+  -d '"sensitive-value"'
+```
+
+## Rate limits
+
+Evervault applies rate limits on a per-app basis using a sliding window algorithm.
+
+| Environment | Limit       |
+| ----------- | ----------- |
+| Sandbox     | 100 RPM     |
+| Production  | 6,000 RPM   |
+
+When you exceed a rate limit the API returns a `429 Too Many Requests` response. Two headers accompany every response to help you track your usage:
+
+| Header                          | Description                                                       |
+| ------------------------------- | ----------------------------------------------------------------- |
+| `x-evervault-ratelimit`         | The number of remaining requests allowed in the current window.   |
+| `x-evervault-ratelimit-policy`  | The rate limit policy in effect (limit, window size, etc.).       |
+
+Implement exponential back-off when you receive a `429` to avoid hammering the API.
+
+## Errors
+
+Evervault uses standard HTTP status codes. Codes in the `2xx` range indicate success; `4xx` codes indicate a problem with your request; `5xx` codes indicate a server-side error.
+
+All error responses follow the [Problem JSON](https://datatracker.ietf.org/doc/html/rfc7807) spec and arrive with a `Content-Type` of `application/problem+json`:
+
+```json
+{
+  "code": "unauthorized",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "The provided API key is invalid or has been revoked."
+}
+```
+
+| Field    | Description                                                          |
+| -------- | -------------------------------------------------------------------- |
+| `code`   | A short, machine-readable string you can use for programmatic error handling. |
+| `title`  | A human-readable summary of the error.                               |
+| `status` | The HTTP status code.                                                |
+| `detail` | A human-readable explanation of the specific problem.                |
+
+## Available API sections
+
+<CardGroup cols={2}>
+  <Card title="Encrypt & Decrypt" icon="lock" href="/api-reference/encrypt-decrypt">
+    Encrypt and decrypt JSON values and files server-side.
+  </Card>
+  <Card title="Relay API" icon="route" href="/api-reference/relay">
+    Create and manage Relay outbound proxies and custom domains.
+  </Card>
+  <Card title="Functions API" icon="bolt" href="/api-reference/functions">
+    Invoke serverless Functions and create client-side run tokens.
+  </Card>
+  <Card title="3D Secure API" icon="shield-check" href="/api-reference/3d-secure">
+    Create and retrieve 3DS authentication sessions.
+  </Card>
+  <Card title="Network Tokens API" icon="credit-card" href="/api-reference/network-tokens">
+    Provision Visa and Mastercard network tokens and cryptograms.
+  </Card>
+  <Card title="Card Account Updater API" icon="arrows-rotate" href="/api-reference/card-account-updater">
+    Register cards for automatic account updates.
+  </Card>
+  <Card title="Insights API" icon="magnifying-glass-chart" href="/api-reference/insights">
+    Run card and BIN lookups, AVS, CVV, and PAR queries.
+  </Card>
+  <Card title="Webhooks API" icon="webhook" href="/api-reference/webhooks">
+    Register and manage webhook endpoints for event notifications.
+  </Card>
+</CardGroup>

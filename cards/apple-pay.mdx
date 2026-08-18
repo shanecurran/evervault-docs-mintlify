@@ -1,0 +1,423 @@
+---
+title: "Accept Apple Pay Payments with Evervault"
+sidebarTitle: "Apple Pay"
+description: "Integrate Apple Pay into your payment flows using Evervault's Apple Pay component, which intercepts tokens and gives you direct access to encrypted payment data."
+---
+
+Apple Pay lets customers pay using credit or debit cards stored in their Apple Wallet, authenticated via Face ID or Touch ID, without ever entering a card number. Evervault's Apple Pay component intercepts the Apple Pay token before it reaches your application code and returns the payment credentials as Evervault-encrypted values. You can then forward those encrypted values to any payment processor using [Relay](/relay) — with no PSP-specific Apple Pay configuration and no certificate management.
+
+<Note>
+  All users of Apple Pay must accept the [Apple Pay Terms and
+  Conditions](https://www.apple.com/legal/internet-services/apple-pay-wallet/us/).
+</Note>
+
+## Getting started
+
+<Steps>
+
+### Create a merchant
+
+Create a merchant record in the [Evervault Dashboard](https://app.evervault.com) under **Payments**, or via the [Merchants API](/api-reference/network-tokens). The merchant record identifies your business to Apple and is required before you can use Apple Pay.
+
+### Verify your domain with Apple
+
+After creating a merchant, add and verify the domains where you'll display the Apple Pay button. Do this in the Dashboard under **Payments → Apple Pay**.
+
+Alternatively, serve the Apple domain-association file from `/.well-known/apple-developer-merchantid-domain-association` on your domain, then register the domain via the [Merchants API](/api-reference/network-tokens).
+
+<Warning>
+  Once a domain is verified, you **must** keep the validation token available at
+  that URL. If Apple cannot retrieve it during a periodic check, your domain
+  will lose its verified status and Apple Pay will stop working on your site.
+</Warning>
+
+Domain verification can take up to **10 minutes**. Check the status in the Dashboard or via the [Merchants API](/api-reference/network-tokens).
+
+### Install the SDK
+
+The JavaScript SDK is served from the Evervault CDN. Add it to the `<head>` of your HTML file. The SDK must be loaded directly from the CDN — you cannot bundle or self-host it.
+
+<CodeGroup>
+
+```html CDN
+<script src="https://js.evervault.com/v2"></script>
+```
+
+```bash npm
+npm install @evervault/js
+```
+
+</CodeGroup>
+
+Initialise the SDK with your Team ID and App ID, both available in the [Evervault Dashboard](https://app.evervault.com).
+
+<CodeGroup>
+
+```javascript CDN
+const evervault = new Evervault("<TEAM_ID>", "<APP_ID>");
+```
+
+```javascript npm
+import { loadEvervault } from "@evervault/js";
+
+const evervault = loadEvervault("<TEAM_ID>", "<APP_ID>");
+```
+
+</CodeGroup>
+
+### Create a transaction
+
+Create a transaction object that describes the payment. Provide the amount (in the smallest currency unit, for example cents), currency, country, and the merchant ID you created earlier. Optionally add line items to display on the Apple Pay sheet.
+
+```javascript
+const transaction = evervault.transactions.create({
+  amount: 1000,
+  currency: "USD",
+  country: "US",
+  merchantId: "merchant_8f3dc605aa5d",
+  lineItems: [
+    {
+      label: "Example Item 1",
+      amount: 800,
+    },
+    {
+      label: "Example Item 2",
+      amount: 100,
+    },
+    {
+      label: "Estimated tax",
+      amount: 100,
+      // Show as pending until the amount is final
+      type: "pending",
+    },
+  ],
+});
+```
+
+Apple Pay also supports **recurring** and **disbursement** transaction types. Pass the appropriate transaction object to the Apple Pay component for each flow.
+
+### Check availability and mount the component
+
+Before mounting, check whether Apple Pay is available on the current device using `apple.availability()`. Mount the component only when the result is `"available"`.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  process: async (paymentMethod, { fail }) => {
+    try {
+      // paymentMethod.networkToken.number is Evervault-encrypted
+      console.log(paymentMethod.networkToken.number);
+      // ev:Tk9D:hY5KJanIPOHBoI8S:AsnnjRl0FDe2zEddBAQG/eI2vN+b...:$
+
+      // Send to your backend for processing via Relay
+      await fetch("your-api.com/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paymentMethod),
+      });
+    } catch (error) {
+      fail({ message: "Cannot pay with payment credentials" });
+    }
+  },
+});
+
+apple.on("cancel", () => console.log("Apple Pay canceled"));
+apple.on("error", (error) => console.error("Apple Pay error", error));
+apple.on("success", () => console.log("Apple Pay success"));
+apple.on("ready", () => console.log("Apple Pay button is ready"));
+
+const availability = await apple.availability();
+
+if (availability === "available") {
+  apple.mount("#apple-pay");
+} else {
+  // Show an alternative payment method
+}
+```
+
+### Process the payment
+
+The `process` callback fires when the customer authorises the payment. Send the `paymentMethod` object to your backend, then use [Relay](/relay) to decrypt the network token credentials before forwarding them to your payment processor.
+
+The full payment method object looks like this:
+
+```json
+{
+  "networkToken": {
+    "number": "ev:Tk9D:hY5KJanIPOHBoI8S:AsnnjRl0FDe2zEddBAQG/eI2vN+b...:$",
+    "expiry": {
+      "month": "12",
+      "year": "31"
+    },
+    "tokenServiceProvider": "Apple"
+  },
+  "card": {
+    "brand": "visa",
+    "lastFour": "1234",
+    "displayName": "visa 1234",
+    "paymentMethodType": "debit",
+    "funding": "debit",
+    "segment": "consumer",
+    "country": "ie",
+    "currency": "eur",
+    "issuer": "Revolut Bank Uab"
+  },
+  "cryptogram": "ev:Tk9D:vUVeybXqrA9Ds4rZ...=:$",
+  "eci": "5",
+  "paymentDataType": "3DSecure",
+  "transactionType": "oneOff",
+  "transactionId": "5ee9e294a2e79032ca7529b2050c2a878187c54a54f07559cff8281fb9b4716c"
+}
+```
+
+Key fields to know:
+
+- `card.paymentMethodType` — one of `credit`, `debit`, `prepaid`, or `store`, reflecting the funding type the customer selected in Apple Wallet. This can be more reliable than BIN-derived `funding` for dual-network cards.
+- `paymentDataType` — the Apple token format, for example `3DSecure`.
+- `transactionType` — `oneOff`, `recurring`, or `disbursement`, based on how you created the transaction.
+- `transactionId` — Apple's token identifier. Some gateways require it when submitting the transaction.
+- `billingContact` and `shippingContact` — populated only when those fields were requested.
+
+</Steps>
+
+## Use Apple Pay with your PSP
+
+Evervault generates network tokens for Apple Pay transactions independently of your PSP. After you have the encrypted network token from the `process` callback, use it for all payment attempts and retries with your PSP's network token API. No additional certificate configuration with Apple or your PSP is required.
+
+Use [Relay](/relay) to decrypt the network token data before it reaches your PSP, exactly as you would for any other Evervault-encrypted API call.
+
+## Availability
+
+`apple.availability()` returns a promise that resolves to one of three strings:
+
+| Value | Meaning |
+|-------|---------|
+| `available` | Apple Pay is ready to use on this device |
+| `unavailable` | Apple Pay is supported but not currently usable (for example, no cards are in Wallet) |
+| `unsupported` | Apple Pay is not supported on this device or browser |
+
+For Apple Pay to be `available`, all of the following must be true:
+
+- The page is served over HTTPS.
+- The user has at least one card in Apple Wallet.
+- The user is on a compatible browser: Safari, Chrome, or Edge.
+- If using Safari: Apple Pay is enabled in browser settings (**Settings → Advanced → Allow websites to check for Apple Pay**), and the user has access to the device's biometric sensor (Touch ID or Face ID).
+
+## Customization
+
+Customise the Apple Pay button appearance by passing style options when initialising the component. See the [JavaScript SDK reference](/sdks/javascript#uiapplepay) for all available options.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  style: "black",    // "black" | "white" | "white-outline"
+  borderRadius: 10,
+  // ...
+});
+```
+
+## Configure accepted card networks
+
+Restrict the Apple Pay sheet to specific card networks by passing `allowedCardNetworks`. Consult your payment processor to confirm which networks they support. See [Apple's documentation](https://developer.apple.com/documentation/applepayontheweb/supported-networks) for the full list of valid values.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  allowedCardNetworks: ["visa", "masterCard"],
+  // ...
+});
+```
+
+## Restrict cards by issuer country
+
+Limit payments to cards issued in specific countries by passing `supportedCountries` with ISO 3166 country codes.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  supportedCountries: ["US", "CA"],
+  // ...
+});
+```
+
+## Pass application data
+
+Attach opaque merchant data to the Apple Pay request with `applicationData`. The value must be a Base64-encoded string. Apple hashes this data and includes it in the payment token so you can verify it server-side.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  applicationData: btoa(JSON.stringify({ orderId: "order_123" })),
+  // ...
+});
+```
+
+## Apple merchant identifier
+
+By default, Evervault uses `merchant.com.evervault.{merchantId}` as the Apple Pay merchant identifier. Pass `appleMerchantId` to override this — useful when you need to match a custom identifier registered with Apple for your domain or for iOS SDK parity.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  appleMerchantId: "merchant.com.example.store",
+  process: async (paymentMethod) => {
+    // ...
+  },
+});
+```
+
+<Note>
+  A custom `appleMerchantId` only controls which identifier the browser uses to
+  open the Apple Pay sheet. Merchant validation still uses Evervault's registered
+  identifier unless you separately register the custom ID with Apple for your
+  domain.
+</Note>
+
+## Transaction updates
+
+Apple Pay lets you update the transaction details after the customer opens the payment sheet — for example to apply shipping costs, billing-based taxes, or coupon discounts.
+
+### Responding to shipping address changes
+
+Pass `requestShipping: true` and an `onShippingAddressChange` callback. Return an updated `amount` and `lineItems` array.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  requestShipping: true,
+  onShippingAddressChange: async (newAddress) => {
+    const lineItems = getLineItems();
+    const shippingAmount = await calculateShipping(newAddress.country);
+
+    return {
+      amount: calculateTotal(lineItems) + shippingAmount,
+      lineItems: [
+        ...lineItems,
+        { label: "Shipping", amount: shippingAmount },
+      ],
+    };
+  },
+});
+```
+
+### Responding to billing address changes
+
+Pass `requestBillingAddress: true` and an `onPaymentMethodChange` callback to react to billing address changes.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  requestBillingAddress: true,
+  onPaymentMethodChange: async (event) => {
+    const lineItems = getLineItems();
+    if (event.billingContact?.country === getCurrentCountry()) {
+      lineItems.push({ label: "National tax", amount: 1000 });
+    } else {
+      lineItems.push({ label: "International tax", amount: 2000 });
+    }
+    const total = lineItems.reduce((acc, item) => acc + item.amount, 0);
+    return { amount: total, lineItems };
+  },
+});
+```
+
+<Note>
+  If you request both a shipping address and a billing address at the same time,
+  the `onPaymentMethodChange` event will not include the billing address due to
+  an Apple Pay API limitation.
+</Note>
+
+### Responding to coupon code changes
+
+Show a coupon code field on the Apple Pay sheet with `supportsCouponCode: true`. Use `onCouponCodeChange` to validate the code and return updated amounts. To reject a code, return an `error` with `code` set to `couponCodeInvalid` or `couponCodeExpired`.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  supportsCouponCode: true,
+  couponCode: "",
+  onCouponCodeChange: async (code) => {
+    const normalized = code.trim().toUpperCase();
+
+    if (normalized === "SAVE20") {
+      return {
+        amount: 800,
+        lineItems: [
+          { label: "Item", amount: 1000 },
+          { label: "Coupon SAVE20", amount: -200 },
+        ],
+      };
+    }
+
+    if (normalized === "") {
+      return { amount: 1000, lineItems: [{ label: "Item", amount: 1000 }] };
+    }
+
+    return {
+      amount: 1000,
+      lineItems: [{ label: "Item", amount: 1000 }],
+      error: { code: "couponCodeInvalid", message: "Unknown coupon code" },
+    };
+  },
+  process: async (paymentMethod) => {
+    // ...
+  },
+});
+```
+
+### Updating the transaction before the sheet opens
+
+If you need to apply changes (for example a discount from your own checkout form) before the Apple Pay sheet appears, pass a `prepareTransaction` callback. It runs when the customer taps the Apple Pay button and before the sheet is presented.
+
+```javascript
+const apple = evervault.ui.applePay(transaction, {
+  prepareTransaction: async () => {
+    const updated = await applyDiscount();
+    return {
+      amount: updated.amount,
+      lineItems: updated.lineItems,
+    };
+  },
+});
+```
+
+## Content Security Policy (CSP)
+
+If your site uses a Content Security Policy, add the following directives to allow the Evervault SDK to operate correctly:
+
+```text
+script-src https://js.evervault.com;
+connect-src https://keys.evervault.com https://api.evervault.com;
+frame-src https://ui-components.evervault.com;
+```
+
+## Notes
+
+- The Apple Pay component requires a **secure context (HTTPS)**. It will not function on HTTP pages.
+- The Apple Pay component is not currently supported on devices in **Mainland China**.
+
+## Sandbox testing
+
+[Sandbox apps](https://app.evervault.com) support end-to-end Apple Pay testing without charging a real card. The integration flow is identical to production — the customer completes a real Apple Pay authorisation in Apple Wallet, and Evervault decrypts the credentials from the resulting token.
+
+To test in the Sandbox environment you need:
+
+- An iPhone 6 or later, iPad mini 3 or later, iPad Air 2, iPad Pro, or Apple Watch
+- An App Store Connect sandbox tester account
+- Supported test credentials added to Apple Wallet
+
+Follow [Apple's sandbox testing guide](https://developer.apple.com/apple-pay/sandbox-testing/) for instructions on creating a sandbox account and adding test cards.
+
+The test card number returned in `networkToken.number` depends on which card brand the customer selects in their Apple Wallet:
+
+| Card number | Brand |
+|-------------|-------|
+| `4242 4242 4242 4242` | Visa |
+| `5555 5555 5555 4444` | Mastercard |
+| `3782 8224 6310 005` | American Express |
+| `6011 1111 1111 1117` | Discover |
+
+If the selected brand is not Visa, Mastercard, American Express, or Discover, Evervault defaults to the Visa test card.
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Network Tokens" icon="credit-card" href="/cards/network-tokens">
+    Learn how Evervault manages network tokens for Apple Pay and other payment
+    flows.
+  </Card>
+  <Card title="Google Pay" icon="google" href="/cards/google-pay">
+    Add Google Pay to your checkout alongside Apple Pay.
+  </Card>
+</CardGroup>

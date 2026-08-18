@@ -1,0 +1,382 @@
+---
+title: "Card Insights and BIN Lookup for Payment Intelligence"
+sidebarTitle: "Insights & BIN Lookup"
+description: "Use Evervault's Insights APIs to run cardholder verification checks (AVS, CVV, ANI, email, phone) and retrieve BIN metadata and Payment Account References."
+---
+
+Evervault's Insights APIs give you real-time intelligence about a card and its cardholder — from address and identity verification through to BIN metadata and network-level card tracking. You can use this data for fraud prevention, smart payment routing, and cardholder enrichment, all without increasing your compliance footprint.
+
+The Insights product group includes three APIs:
+
+<CardGroup cols={3}>
+  <Card title="Card Insights" icon="magnifying-glass-chart">
+    Run AVS, CVV validation, name verification, email and phone checks, and retrieve capabilities and PAR — all in a single request.
+  </Card>
+  <Card title="BIN Lookup" icon="credit-card">
+    Retrieve BIN metadata for any card number or BIN prefix — brand, funding type, issuer, country, and 3DS support information.
+  </Card>
+  <Card title="PAR Lookup" icon="link">
+    Retrieve the stable Payment Account Reference for a card number or network token to track a card across reissues and tokenizations.
+  </Card>
+</CardGroup>
+
+---
+
+## Card Insights
+
+<Note>
+  Card Insights is currently in **Beta** for customers on custom plans. Contact [support@evervault.com](mailto:support@evervault.com) for access.
+</Note>
+
+The [Card Insights API](https://docs.evervault.com/api#createCardInsight) provides a unified, real-time interface for card and cardholder verification and enrichment. Every response includes BIN data by default. You extend the response by selecting which checks to run using the `extensions` array.
+
+You can run Card Insights against either a **card (PAN)** or a **network token** — provide exactly one of `card` or `networkToken` per request.
+
+### Available extensions
+
+| Extension | What it does | Required fields |
+|-----------|--------------|-----------------|
+| `capabilities` | Determines push/pull transaction eligibility, network, regulatory status, and expected funds-availability windows | `card.number` |
+| `address` | Runs AVS to verify postal code and street-level address elements against issuer records | `card.number`, `card.expiry`, `address.postalCode` |
+| `cardholder` | Runs ANI to verify the cardholder's name against issuer records | `card.number`, `card.expiry`, `cardholder.firstName`, `cardholder.lastName` |
+| `cvv` | Validates the CVV against issuer records (not available for network tokens) | `card.number`, `card.expiry`, `card.cvv` |
+| `email` | Verifies the provided email address against issuer records | `card.number`, `email` |
+| `phone` | Verifies the provided phone number against issuer records | `card.number`, `phone` |
+| `paymentAccountReference` | Retrieves the Payment Account Reference for the card | `card.number` |
+
+<Note>
+  Email and phone verification have limited coverage — not all issuers support these checks.
+</Note>
+
+### Creating a card insight request
+
+The example below requests all available extensions against a card (PAN) and includes all optional fields:
+
+```javascript
+const response = await fetch("https://api.evervault.com/insights/cards", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic " + btoa("<app_id>:<api_key>"),
+  },
+  body: JSON.stringify({
+    card: {
+      number: "4111111111111111",
+      cvv: "123",
+      expiry: {
+        month: "12",
+        year: "29",
+      },
+    },
+    extensions: [
+      "capabilities",
+      "address",
+      "cardholder",
+      "cvv",
+      "email",
+      "phone",
+      "paymentAccountReference",
+    ],
+    address: {
+      postalCode: "10001",
+      line1: "Main Street",
+      line2: "Anytown",
+      city: "New York",
+      state: "NY",
+      country: "us",
+    },
+    cardholder: {
+      firstName: "John",
+      lastName: "Doe",
+      middleName: "Michael",
+      suffix: "Jr",
+      ownerType: "primary",
+    },
+    email: "john.doe@example.com",
+    phone: "0016505551234",
+  }),
+});
+```
+
+To run insights against a **network token** instead, replace the `card` object with `networkToken`:
+
+```javascript
+body: JSON.stringify({
+  networkToken: {
+    number: "4111111111111111",
+    cryptogram: "AgAAAAAABk4DdZzBRckAAAAA",
+    expiry: {
+      month: "12",
+      year: "29",
+    },
+    // transactionIdentifier, brand, and funding are required for Amex and Discover
+    transactionIdentifier: "1234567890",
+    brand: "visa",
+    funding: "credit",
+  },
+  extensions: ["capabilities", "address", "paymentAccountReference"],
+  address: {
+    postalCode: "10001",
+    country: "us",
+  },
+});
+```
+
+### Request fields
+
+<ParamField body="card" type="object">
+  The card to run insights against. Provide exactly one of `card` or `networkToken`.
+
+  <Expandable title="card fields">
+    <ParamField body="card.number" type="string" required>
+      A valid card number in plaintext or as an Evervault-encrypted string.
+    </ParamField>
+    <ParamField body="card.cvv" type="string">
+      The card's CVV. Required when requesting the `cvv` extension. Must be valid for the given card brand.
+    </ParamField>
+    <ParamField body="card.expiry.month" type="string">
+      Two-digit expiry month (e.g. `"12"`). Required for the `address`, `cardholder`, and `cvv` extensions.
+    </ParamField>
+    <ParamField body="card.expiry.year" type="string">
+      Two-digit expiry year (e.g. `"29"`). Required for the `address`, `cardholder`, and `cvv` extensions.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="networkToken" type="object">
+  A network token to run insights against. Provide exactly one of `card` or `networkToken`. The `cvv` extension is not available for network token requests.
+
+  <Expandable title="networkToken fields">
+    <ParamField body="networkToken.number" type="string" required>
+      A valid network token number in plaintext or as an Evervault-encrypted string.
+    </ParamField>
+    <ParamField body="networkToken.cryptogram" type="string" required>
+      The token cryptogram in plaintext or as an Evervault-encrypted string.
+    </ParamField>
+    <ParamField body="networkToken.expiry.month" type="string" required>
+      Two-digit expiry month.
+    </ParamField>
+    <ParamField body="networkToken.expiry.year" type="string" required>
+      Two-digit expiry year.
+    </ParamField>
+    <ParamField body="networkToken.transactionIdentifier" type="string">
+      Required for Amex and Discover network tokens.
+    </ParamField>
+    <ParamField body="networkToken.brand" type="string">
+      Required for Amex and Discover network tokens.
+    </ParamField>
+    <ParamField body="networkToken.funding" type="string">
+      Required for Amex and Discover network tokens.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="extensions" type="array" required>
+  List of insight extensions to run. At least one value is required. See the [extensions table](#available-extensions) for valid values and their required fields.
+</ParamField>
+
+<ParamField body="address" type="object">
+  Billing address for AVS verification. Required when the `address` extension is requested.
+
+  <Expandable title="address fields">
+    <ParamField body="address.postalCode" type="string" required>
+      Postal or ZIP code. For the US (`us`), must be 5 or 9 digits with no hyphen. For Canada (`ca`), must follow the `A1A 1A1` format including the space.
+    </ParamField>
+    <ParamField body="address.line1" type="string">
+      Street address line 1.
+    </ParamField>
+    <ParamField body="address.line2" type="string">
+      Street address line 2.
+    </ParamField>
+    <ParamField body="address.city" type="string">
+      City.
+    </ParamField>
+    <ParamField body="address.state" type="string">
+      ISO-3166 subdivision code (e.g. `ny` for New York).
+    </ParamField>
+    <ParamField body="address.country" type="string">
+      ISO-3166 two-character country code (e.g. `us`). Defaults to `us` if omitted.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="cardholder" type="object">
+  Cardholder name details for ANI verification. Required when the `cardholder` extension is requested.
+
+  <Expandable title="cardholder fields">
+    <ParamField body="cardholder.firstName" type="string" required>
+      Cardholder's first name.
+    </ParamField>
+    <ParamField body="cardholder.lastName" type="string" required>
+      Cardholder's last name.
+    </ParamField>
+    <ParamField body="cardholder.middleName" type="string">
+      Optional middle name — refines the name match.
+    </ParamField>
+    <ParamField body="cardholder.suffix" type="string">
+      Optional suffix (e.g. `Jr`, `Sr`) — refines the name match.
+    </ParamField>
+    <ParamField body="cardholder.ownerType" type="string">
+      Whether the cardholder is the `primary` or `secondary` account owner. Optional.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="email" type="string">
+  A valid email address. Required when the `email` extension is requested.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Phone number in IDD-prefixed E.164 format using `00` instead of `+` (e.g. `0016505551234` for a US number). Required when the `phone` extension is requested.
+</ParamField>
+
+### Request validation rules
+
+All string fields must contain only printable ASCII characters. The following characters are forbidden in all string fields:
+
+| Character | Description |
+|-----------|-------------|
+| `\` | Backslash |
+| `^` | Caret |
+| `,` | Comma |
+| `"` | Double quote |
+| `()` | Parentheses |
+| `\|` | Pipe |
+| `;` | Semicolon |
+| `~` | Tilde |
+
+Consecutive periods (`.`) in any field value will result in a validation error.
+
+Name fields (`firstName`, `lastName`, `middleName`, `suffix`) have additional restrictions. These characters are forbidden in name fields only:
+
+| Character | Description |
+|-----------|-------------|
+| `&` | Ampersand |
+| `$` | Dollar sign |
+| `=` | Equal sign |
+| `!` | Exclamation mark |
+| `/` | Forward slash |
+| `#` | Hash/pound |
+| `%` | Percent |
+| `+` | Plus |
+| `?` | Question mark |
+| `_` | Underscore |
+
+---
+
+## BIN Lookup
+
+The [BIN Lookup API](https://docs.evervault.com/api#createBinLookup) returns metadata for a card number or BIN prefix. Pass a plaintext card number, an Evervault-encrypted card number, or just the first 6–10 digits of a card number. When the number matches a range of BINs, the response returns metadata common to all BINs in that range.
+
+Authenticate with an API key that has the `binLookup:create` permission.
+
+```javascript
+const response = await fetch("https://api.evervault.com/payments/bin-lookups", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic " + btoa("<app_id>:<api_key>"),
+  },
+  body: JSON.stringify({
+    number: "4242424242424242",
+  }),
+});
+```
+
+The response includes the BIN metadata, such as the card brand, funding type, issuer, country, 3DS support, and fast-funds eligibility:
+
+```json
+{
+  "id": "bin_lookup_1234567890",
+  "brand": "visa",
+  "funding": "credit",
+  "segment": "consumer",
+  "country": "gb",
+  "currency": "gbp",
+  "issuer": "Gringotts Wizarding Bank and Trust Company",
+  "type": "card",
+  "productName": "Visa Wizard",
+  "fastFunds": {
+    "domestic": true,
+    "crossBorder": true
+  },
+  "matchPrecision": 8,
+  "threeDS": {
+    "supportedVersions": {
+      "accessControlServer": ["2.2.0"],
+      "directoryServer": ["2.2.0", "2.3.1"]
+    },
+    "acsInfoIndicators": [
+      {
+        "code": "acs-auth-available",
+        "indicator": "01",
+        "description": "Authentication Available at ACS"
+      }
+    ]
+  },
+  "createdAt": 169297262323
+}
+```
+
+---
+
+## PAR Lookup
+
+<Note>
+  PAR Lookup is in **Beta** for customers on custom plans. Visa, Mastercard, and Discover are currently supported. Contact [support@evervault.com](mailto:support@evervault.com) for access.
+</Note>
+
+A Payment Account Reference (PAR) is a stable identifier assigned by the card network to a card. Unlike a card number, a PAR remains constant when a card is reissued, renewed, or replaced — and every network token derived from the card resolves to the same PAR.
+
+Use PAR to identify when a network token and a physical card represent the same underlying payment account, to track a card's activity across reissues, and to link payment activity to a single cardholder for fraud detection or lifetime-value analysis.
+
+<Info>
+  A PAR identifies a card and its tokens over time, not the underlying bank account or the cardholder. Distinct cards on the same account are not guaranteed to share a PAR.
+</Info>
+
+To look up a PAR, send a plaintext or Evervault-encrypted card number or network token to the [PAR Lookup endpoint](https://docs.evervault.com/api#createParLookup). Authenticate with an API key that has the `parLookup:create` permission.
+
+```javascript
+const response = await fetch("https://api.evervault.com/payments/par-lookups", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic " + btoa("<app_id>:<api_key>"),
+  },
+  body: JSON.stringify({
+    number: "5204248250001003",
+  }),
+});
+```
+
+The response includes the resolved PAR and an identifier for the lookup:
+
+```json
+{
+  "id": "par_lookup_1234567890",
+  "paymentAccountReference": "5001BN2CUZCOY2H2IJILTJJZWTEPW"
+}
+```
+
+<Note>
+  In Sandbox, the PAR Lookup API returns a consistent `paymentAccountReference` value regardless of the input — use this for integration testing without needing a real card number.
+</Note>
+
+---
+
+## What's next
+
+<CardGroup cols={2}>
+  <Card title="Card Collection" href="/cards/card-collection" icon="credit-card">
+    Learn how to collect cardholder data using the Evervault UI components.
+  </Card>
+  <Card title="Network Tokens" href="/cards/network-tokens" icon="shield-check">
+    Learn how to use Network Tokens to enhance your payment security.
+  </Card>
+  <Card title="Card Account Updater" href="/cards/card-account-updater" icon="rotate">
+    Keep card-on-file details current automatically with Card Account Updater.
+  </Card>
+  <Card title="3D Secure" href="/cards/3d-secure" icon="lock">
+    Add an authentication step to card transactions to reduce fraud and liability.
+  </Card>
+</CardGroup>

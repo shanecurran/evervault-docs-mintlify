@@ -1,0 +1,614 @@
+---
+title: Evervault React SDK Reference
+sidebarTitle: React
+description: Install and use the Evervault React SDK to encrypt data and render Card, ThreeDSecure, Reveal, and Pin components in your React application.
+---
+
+The Evervault React SDK wraps the Evervault JavaScript SDK with idiomatic React components and hooks. Use it to encrypt arbitrary data, collect PCI-compliant card details, reveal previously encrypted values, process 3D Secure authentication, and collect PINs — all without sensitive values ever entering your application's JavaScript context.
+
+## Installation
+
+Install the package from npm using your preferred package manager:
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install @evervault/react
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn add @evervault/react
+    ```
+  </Tab>
+  <Tab title="pnpm">
+    ```bash
+    pnpm add @evervault/react
+    ```
+  </Tab>
+</Tabs>
+
+## Setup
+
+Wrap your application (or the subtree that needs Evervault) with `EvervaultProvider`. Pass your Team ID and App ID — both available in the [Evervault Dashboard](https://app.evervault.com).
+
+```jsx
+import { EvervaultProvider } from "@evervault/react";
+
+export default function App() {
+  return (
+    <EvervaultProvider teamId="<TEAM_ID>" appId="<APP_ID>">
+      {/* your app */}
+    </EvervaultProvider>
+  );
+}
+```
+
+## Encrypting data
+
+Inside any child of `EvervaultProvider`, call the `useEvervault()` hook to get an initialized SDK instance. Use `evervault.encrypt()` to encrypt any plaintext value before sending it to your server.
+
+```jsx
+import { useState } from "react";
+import { useEvervault } from "@evervault/react";
+
+export default function ChildComponent() {
+  const evervault = useEvervault();
+  const [message, setMessage] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const encryptedMessage = await evervault.encrypt(message);
+    alert(encryptedMessage);
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <input value={message} onChange={(e) => setMessage(e.target.value)} />
+      <button>Submit</button>
+    </form>
+  );
+}
+```
+
+---
+
+## Components
+
+### EvervaultProvider
+
+Sets up the Evervault client and makes it available to all descendant components through React context.
+
+```jsx
+<EvervaultProvider teamId={String} appId={String}>
+  {children}
+</EvervaultProvider>
+```
+
+<ParamField path="teamId" type="String" required>
+  The unique identifier for your Evervault team.
+</ParamField>
+
+<ParamField path="appId" type="String" required>
+  The unique identifier for your Evervault app.
+</ParamField>
+
+<ParamField path="onLoadError" type="(error: unknown) => void">
+  Called if the SDK script fails to load. Use [`isScriptLoadError`](#isscriptloaderror) to inspect the error code.
+</ParamField>
+
+<ParamField path="loadTimeout" type="Number">
+  Timeout in milliseconds for the SDK to load. Defaults to `15000` (15 seconds).
+</ParamField>
+
+`EvervaultProvider` also accepts a `ref` that exposes a `reload()` method you can call in response to an `onLoadError` event to retry loading the script.
+
+---
+
+### Card
+
+Renders a PCI-compliant card collection form inside an Evervault-hosted iframe. Raw card values never enter your JavaScript context. See [Card Collection](/cards/card-collection) for full details.
+
+```jsx
+import { Card, themes } from "@evervault/react";
+const theme = themes.clean();
+
+export function Checkout() {
+  const handleChange = (details) => {
+    console.log(details.card.number); // ev:...
+  };
+
+  return (
+    <div>
+      <Card theme={theme} onChange={handleChange} />
+    </div>
+  );
+}
+```
+
+#### Props
+
+<ParamField path="theme" type="Object">
+  Theme object to customize the component's appearance. See the [styling section](/cards/card-collection#styling) for details.
+</ParamField>
+
+<ParamField path="colorScheme" type="string">
+  Sets the root `color-scheme` for the iframe document. Match this to your parent document's color scheme for a seamless transparent background.
+</ParamField>
+
+<ParamField path="icons" type="Boolean | Record<brand, string>">
+  Show brand icons. Pass `true` for built-in icons or an object mapping brand names to image URLs for custom icons.
+</ParamField>
+
+<ParamField path="autoFocus" type="Boolean">
+  Automatically focuses the first field when the component mounts.
+</ParamField>
+
+<ParamField path="autoProgress" type="Boolean">
+  Automatically moves focus to the next field when the current field is complete.
+</ParamField>
+
+<ParamField path="autoComplete" type="Object">
+  Controls browser autocomplete per field. Accepts `name`, `number`, `expiry`, and `cvc` boolean sub-fields.
+</ParamField>
+
+<ParamField path="acceptedBrands" type="string[]">
+  Restricts accepted card brands. Supported values: `visa`, `mastercard`, `american-express`, `diners-club`, `discover`, `jcb`, `unionpay`, `maestro`, `elo`, `mir`, `hiper`, `hipercard`, `szep`, `uatp`, `rupay`. Custom brands are always accepted regardless of this list.
+</ParamField>
+
+<ParamField path="customBrands" type="CustomBrand[]">
+  Custom brand definitions created with `evervault.brands.create` from the browser SDK. Always accepted even when `acceptedBrands` is set.
+</ParamField>
+
+<ParamField path="fields" type="String[]">
+  Fields to display. Possible values: `name`, `number`, `expiry`, `cvc`. Defaults to `number`, `expiry`, `cvc`.
+</ParamField>
+
+<ParamField path="defaultValues" type="Object">
+  Default values for card fields on mount. Accepts a `name` string sub-field.
+</ParamField>
+
+<ParamField path="redactCVC" type="Boolean">
+  Sets the CVC field's `type` to `password` to visually hide the value.
+</ParamField>
+
+<ParamField path="allow3DigitAmexCVC" type="Boolean">
+  When `false`, rejects 3-digit CVCs for American Express and requires 4 digits. Defaults to `true`.
+</ParamField>
+
+<ParamField path="translations" type="Object">
+  Customize field labels, placeholders, and error messages for `name`, `number`, `expiry`, and `cvc`.
+</ParamField>
+
+<ParamField path="validation" type="Object">
+  Customize validation logic. Accepts `validation.name.regex` (RegExp) and `validation.cvc.optional` (Boolean).
+</ParamField>
+
+#### Callbacks
+
+<ParamField path="onChange" type="(payload: Object) => void">
+  Fires whenever the component state updates. The payload contains `card.number` (encrypted), `card.brand`, `card.lastFour`, `card.bin`, `card.expiry.month`, `card.expiry.year`, `card.cvc` (encrypted), `card.name`, `card.errors`, `card.isValid`, and `card.isComplete`.
+</ParamField>
+
+<ParamField path="onComplete" type="(payload: Object) => void">
+  Fires when all fields are filled with valid values. Receives the same payload as `onChange`.
+</ParamField>
+
+<ParamField path="onValidate" type="(payload: Object) => void">
+  Fires when `validate()` is called via the component ref. Receives the same payload as `onChange`.
+</ParamField>
+
+<ParamField path="onSwipe" type="(payload: Object) => void">
+  Fires on a card reader swipe event. Payload includes `brand`, `localBrands`, `number`, `expiry`, `firstName`, `lastName`, `lastFour`, and `bin`.
+</ParamField>
+
+<ParamField path="onFocus" type="(event: { field: string, data: Object }) => void">
+  Fires when a card field receives focus. `field` is one of `name`, `number`, `expiry`, or `cvc`.
+</ParamField>
+
+<ParamField path="onBlur" type="(event: { field: string, data: Object }) => void">
+  Fires when a card field loses focus.
+</ParamField>
+
+<ParamField path="onKeyUp" type="(event: { field: string, data: Object }) => void">
+  Fires on a key-up event within a card field.
+</ParamField>
+
+<ParamField path="onKeyDown" type="(event: { field: string, data: Object }) => void">
+  Fires on a key-down event within a card field.
+</ParamField>
+
+<ParamField path="onReady" type="() => void">
+  Fires when the component finishes loading and is ready to use.
+</ParamField>
+
+<ParamField path="onError" type="() => void">
+  Fires if the component fails to load.
+</ParamField>
+
+#### Ref methods
+
+Pass a `ref` to the `Card` component to access imperative methods:
+
+- **`validate()`** — Programmatically triggers validation on all fields and emits the `onValidate` callback with the current payload. Use this for submit-time validation.
+
+```jsx
+import { useRef } from "react";
+import { Card } from "@evervault/react";
+
+export function Checkout() {
+  const cardRef = useRef(null);
+
+  const handleSubmit = () => {
+    cardRef.current.validate();
+  };
+
+  return (
+    <>
+      <Card ref={cardRef} onValidate={(data) => console.log(data.isValid)} />
+      <button onClick={handleSubmit}>Pay</button>
+    </>
+  );
+}
+```
+
+---
+
+### ThreeDSecure
+
+Renders the 3D Secure authentication iframe directly in your component tree, giving you full control over its placement. Create a 3DS session on your backend first, then pass the session ID as a prop.
+
+```jsx
+import { ThreeDSecure } from "@evervault/react";
+
+export function MyComponent() {
+  const handleSuccess = () => {
+    console.log("3D Secure authentication complete");
+  };
+
+  return (
+    <ThreeDSecure session="tds_visa_123456789" onSuccess={handleSuccess} />
+  );
+}
+```
+
+<ParamField path="session" type="String" required>
+  The 3D Secure session ID created via the [API](/api-reference/3d-secure).
+</ParamField>
+
+<ParamField path="theme" type="Object">
+  Customize the component's outer appearance. You cannot customize the iframe content itself — that is controlled by the card issuer.
+</ParamField>
+
+<ParamField path="colorScheme" type="string">
+  Sets the root `color-scheme` for the iframe document.
+</ParamField>
+
+<ParamField path="size" type="{ width: string, height: string }">
+  Size of the 3DS iframe. Card issuers must support: 250×400, 390×400, 500×600, 600×400. Defaults to 500×600.
+</ParamField>
+
+<ParamField path="failOnChallenge" type="Boolean | () => Boolean | () => Promise<Boolean>">
+  When `true` (or the provided function returns `true`), fails authentication when a challenge is requested instead of displaying the challenge UI.
+</ParamField>
+
+<ParamField path="onSuccess" type="Function">
+  Fires once authentication completes successfully. Use this to trigger your backend to finalize the payment via the [Retrieve 3DS Session](/api-reference/3d-secure) endpoint.
+</ParamField>
+
+<ParamField path="onFailure" type="Function">
+  Fires if authentication fails. Inform the user and prompt them to retry.
+</ParamField>
+
+<ParamField path="onError" type="Function">
+  Fires if the component fails to load.
+</ParamField>
+
+<ParamField path="onReady" type="Function">
+  Fires once the component finishes loading. Use this to hide a loading state.
+</ParamField>
+
+---
+
+### Reveal
+
+Displays previously encrypted card data in plaintext inside a secure Evervault-hosted iframe. The `Reveal` component fetches data from your endpoint and renders it without the plaintext ever reaching your application code. See [Card Reveal](/cards/reveal) for full details.
+
+```jsx
+import { useMemo } from "react";
+import { Reveal } from "@evervault/react";
+
+export function MyComponent() {
+  const request = useMemo(() => {
+    return new Request("<YOUR_ENDPOINT>");
+  }, []);
+
+  return (
+    <Reveal request={request}>
+      <Reveal.Text path="$.card.number" />
+      <Reveal.CopyButton path="$.card.number" text="Copy Number" />
+    </Reveal>
+  );
+}
+```
+
+<ParamField path="request" type="Request" required>
+  The `Request` object used to fetch the encrypted data from your endpoint.
+</ParamField>
+
+<ParamField path="onReady" type="Function">
+  Fires when the component finishes loading and is ready to display.
+</ParamField>
+
+<ParamField path="onError" type="Function">
+  Fires if the component fails to load.
+</ParamField>
+
+#### Reveal.Text
+
+Renders a single field from the response in plaintext. Must be a child of `Reveal`.
+
+<ParamField path="path" type="String" required>
+  A [JSONPath](https://jsonpath.com/) selector for the response field to display (e.g. `$.card.number`).
+</ParamField>
+
+<ParamField path="theme" type="Object">
+  Customize the component's appearance.
+</ParamField>
+
+<ParamField path="colorScheme" type="string">
+  Sets the root `color-scheme` for the iframe document.
+</ParamField>
+
+<ParamField path="format" type="Object">
+  Format the value using regex. Accepts `regex` (string) and `replace` (string, supports `$` for group references).
+</ParamField>
+
+#### Reveal.CopyButton
+
+Renders a button that copies a response field to the clipboard when clicked. Must be a child of `Reveal`.
+
+<ParamField path="path" type="String" required>
+  A [JSONPath](https://jsonpath.com/) selector for the field to copy.
+</ParamField>
+
+<ParamField path="theme" type="Object">
+  Customize the button's appearance.
+</ParamField>
+
+<ParamField path="colorScheme" type="string">
+  Sets the root `color-scheme` for the iframe document.
+</ParamField>
+
+<ParamField path="format" type="Object">
+  Format the value using regex before copying. Accepts `regex` and `replace` sub-fields.
+</ParamField>
+
+<ParamField path="onCopy" type="() => void">
+  Callback fired when the button is clicked.
+</ParamField>
+
+---
+
+### Pin
+
+Renders a PIN collection component inside a secure Evervault-hosted iframe for PCI-compliant PIN entry.
+
+```jsx
+import { Pin, themes } from "@evervault/react";
+const theme = themes.clean();
+
+export function MyComponent() {
+  const handleChange = (details) => {
+    console.log(details.value); // encrypted PIN
+  };
+
+  return (
+    <div>
+      <Pin theme={theme} onChange={handleChange} />
+    </div>
+  );
+}
+```
+
+<ParamField path="theme" type="Object">
+  Theme object to customize the component's appearance.
+</ParamField>
+
+<ParamField path="colorScheme" type="string">
+  Sets the root `color-scheme` for the iframe document.
+</ParamField>
+
+<ParamField path="autoFocus" type="Boolean">
+  Automatically focuses the component when it mounts.
+</ParamField>
+
+<ParamField path="length" type="Number">
+  The number of PIN digits to collect.
+</ParamField>
+
+<ParamField path="mode" type="numeric | alphanumeric">
+  Set to `alphanumeric` to also accept letter input. Defaults to `numeric`.
+</ParamField>
+
+<ParamField path="inputType" type='"number" | "text" | "password"'>
+  The `type` attribute of the underlying input elements. Defaults to `"number"`.
+</ParamField>
+
+<ParamField path="onChange" type="(payload: Object) => void">
+  Fires whenever the PIN value changes. Payload includes `value` (encrypted PIN string) and `isComplete` (Boolean).
+</ParamField>
+
+<ParamField path="onComplete" type="(payload: Object) => void">
+  Fires when the user has filled all PIN digits.
+</ParamField>
+
+<ParamField path="onReady" type="Function">
+  Fires when the component finishes loading.
+</ParamField>
+
+<ParamField path="onError" type="Function">
+  Fires if the component fails to load.
+</ParamField>
+
+---
+
+## Hooks
+
+### useEvervault
+
+Returns an initialized instance of the [JavaScript SDK](/sdks/javascript) scoped to the nearest `EvervaultProvider`. Must be called inside a component that is a descendant of `EvervaultProvider`.
+
+```jsx
+const evervault = useEvervault();
+```
+
+#### evervault.encrypt
+
+Encrypts any plaintext data structure.
+
+```jsx
+function MyComponent() {
+  const evervault = useEvervault();
+
+  const handleEncrypt = async () => {
+    const encrypted = await evervault.encrypt("Hello, world!");
+    console.log(encrypted);
+  };
+
+  return <button onClick={handleEncrypt}>Encrypt</button>;
+}
+```
+
+<ParamField path="data" type="String | Object | Array | File | Blob" required>
+  The data to encrypt.
+</ParamField>
+
+#### evervault.decrypt
+
+Decrypts previously encrypted data using a client-side token generated by a backend SDK or the REST API. The token is bound to the payload and expires in up to 10 minutes.
+
+```jsx
+const evervault = useEvervault();
+const data = await evervault.encrypt("Hello, world!");
+const decrypted = await evervault.decrypt("[client-side-token]", data);
+```
+
+<ParamField path="token" type="String" required>
+  A valid [client-side token](/api-reference/functions) with permissions to decrypt the data.
+</ParamField>
+
+<ParamField path="data" type="String | Object" required>
+  The encrypted data to decrypt.
+</ParamField>
+
+#### evervault.brands.create
+
+Creates a custom card brand definition to pass to the `customBrands` prop on the `Card` component. See the [JavaScript SDK reference](/sdks/javascript#brandscreate) for the full parameter reference.
+
+```javascript
+const acmeBrand = evervault.brands.create("acme-card", {
+  numberValidationRules: {
+    ranges: [9900, [88000, 88999]],
+    lengths: [16],
+  },
+  securityCodeValidationRules: {
+    lengths: [3],
+  },
+});
+```
+
+---
+
+### useThreeDSecure
+
+Manages the 3DS authentication flow inside a modal window. Use the `ThreeDSecure` component instead when you need to control where the iframe renders.
+
+```jsx
+import { Card, useThreeDSecure } from "@evervault/react";
+import { createThreeDSSession, finalizePayment } from "./api";
+
+function Checkout() {
+  const threeDSecure = useThreeDSecure();
+
+  const handlePay = async () => {
+    const session = await createThreeDSSession();
+    threeDSecure.start(session, {
+      onSuccess: () => {
+        finalizePayment(session);
+      },
+    });
+  };
+
+  return (
+    <>
+      <Card />
+      <button onClick={handlePay}>Pay</button>
+    </>
+  );
+}
+```
+
+#### threeDSecure.start
+
+Begins the 3DS authentication process.
+
+<ParamField path="session" type="String" required>
+  The 3DS session ID created via the [API](/api-reference/3d-secure).
+</ParamField>
+
+<ParamField path="options.onSuccess" type="Function">
+  Fires once authentication completes. Trigger your backend to finalize the payment via the [Retrieve 3DS Session](/api-reference/3d-secure) endpoint.
+</ParamField>
+
+<ParamField path="options.onFailure" type="Function">
+  Fires if authentication fails. Inform the user and prompt them to retry.
+</ParamField>
+
+<ParamField path="options.onError" type="Function">
+  Fires if the component fails to load.
+</ParamField>
+
+<ParamField path="options.onReady" type="Function">
+  Fires once the component finishes loading.
+</ParamField>
+
+#### threeDSecure.update
+
+Updates the options on the active 3DS instance without restarting the authentication flow. Accepts `theme`, `colorScheme`, `size`, and `failOnChallenge`.
+
+---
+
+## Utilities
+
+### isScriptLoadError
+
+Determines whether an error thrown by `onLoadError` was caused by the Evervault.js script failing to load.
+
+```jsx
+<EvervaultProvider
+  teamId="..."
+  appId="..."
+  onLoadError={(error) => {
+    if (isScriptLoadError(error)) {
+      console.error("Failed to load:", error.code, error.message);
+    } else {
+      console.error("An error occurred:", error);
+    }
+  }}
+>
+```
+
+Known error codes: `window_not_available`, `head_or_body_not_found`, `script_error`, `timed_out`, `evervault_not_available`, `amd_module_not_exported`, `amd_module_error`.
+
+---
+
+## Content Security Policy
+
+If you use a Content Security Policy, add the following directives:
+
+```text
+script-src https://js.evervault.com;
+connect-src https://keys.evervault.com https://api.evervault.com;
+frame-src https://ui-components.evervault.com;
+```

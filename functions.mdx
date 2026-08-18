@@ -1,0 +1,307 @@
+---
+title: "Functions — Serverless Secure Processing for Encrypted Data"
+sidebarTitle: "Functions"
+description: "Evervault Functions are secure serverless environments that automatically decrypt encrypted data at runtime, letting you run custom Node.js or Python logic on sensitive data."
+---
+
+Evervault Functions are secure serverless functions that let you process data encrypted by Evervault without ever handling it in plaintext on your own infrastructure. When you pass encrypted data to a function, the runtime automatically decrypts it before handing it to your handler. You write ordinary Node.js or Python code—no special decryption calls required—and sensitive data is only ever plaintext inside the secure function environment.
+
+## Deploying a function
+
+### Deploy from GitHub (recommended)
+
+<Steps>
+  <Step title="Open your app in the dashboard">
+    Sign in to the [Evervault Dashboard](https://app.evervault.com), create or open an app, and navigate to the **Functions** tab.
+  </Step>
+  <Step title="Create a function">
+    Click **Create Function**, then select **Choose template**.
+  </Step>
+  <Step title="Authenticate with GitHub">
+    Authorize Evervault to access your GitHub account. Select a starter template, choose a repository destination, and deploy.
+  </Step>
+  <Step title="Trigger redeployments automatically">
+    Evervault listens for GitHub webhooks to redeploy your function whenever you push changes. If your function code is in the root of the repository, any push redeploys it. If your code is in a subdirectory, only changes inside that subdirectory trigger a redeploy.
+  </Step>
+</Steps>
+
+### Deploy from the CLI
+
+Use the [Evervault CLI](/sdks/cli) to deploy directly from your machine:
+
+<Steps>
+  <Step title="Initialize your function">
+    Scaffold a hello-world function in your current directory:
+
+    ```bash
+    ev function init
+    ```
+  </Step>
+  <Step title="Add a function.toml">
+    Create a starter configuration file:
+
+    ```bash
+    ev function create-toml
+    ```
+  </Step>
+  <Step title="Deploy">
+    From the directory containing your `function.toml`, run:
+
+    ```bash
+    ev function deploy
+    ```
+
+    Pass `--background` to kick off the deployment and exit immediately (recommended in CI/CD).
+  </Step>
+</Steps>
+
+## Running a function
+
+Call your function from a server-side SDK or directly via the REST API. Any encrypted values in the payload are decrypted automatically before your handler receives them.
+
+<CodeGroup>
+```javascript Node.js
+const Evervault = require("@evervault/sdk");
+const evervault = new Evervault("<APP_ID>", "<API_KEY>");
+
+// Encrypt the data on your server before passing it to the function
+const encryptedName = await evervault.encrypt("Claude Shannon");
+
+const result = await evervault.run("hello-function", {
+  name: encryptedName,
+});
+
+console.log(result);
+```
+
+```python Python
+import evervault
+
+ev = evervault.Client(app_id="<APP_ID>", api_key="<API_KEY>")
+
+encrypted_name = ev.encrypt("Claude Shannon")
+
+result = ev.run("hello-function", {"name": encrypted_name})
+
+print(result)
+```
+
+```bash cURL
+curl -X POST https://api.evervault.com/functions/hello-function/runs \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Basic <base64(app_id:api_key)>" \
+  -d '{
+    "payload": {
+      "name": "ev:Tk9D:oVPHsPvwFHNk73DU:AglNWOgZekolcrxdxSpZJOusBgE+C9eWSapGIZkgTsUj:JKeSkdhVE9SCXqQINID4oBRCE/VhTb56VWGqyObP:$"
+    }
+  }'
+```
+</CodeGroup>
+
+### Response format
+
+Every function run returns a response with a `status` field set to either `success` or `failure`. A successful result is in the `result` field:
+
+```json
+{
+  "id": "func_run_bd9e16a08f18",
+  "status": "success",
+  "result": {
+    "message": "Hello from a Function!"
+  }
+}
+```
+
+If the function throws an error, the response contains an `error` object with a `message` and `stack`:
+
+```json
+{
+  "id": "func_run_6de494a86a7d",
+  "status": "failure",
+  "error": {
+    "message": "Oh no! Something went wrong",
+    "stack": "Error: Oh no! Something went wrong\n    at exports.handler (/runtime/app/index.js:26:15)"
+  }
+}
+```
+
+<Note>
+  Functions that have been idle for extended periods may return a `FunctionNotReady` (`HTTP 409`) error. Resolve this by retrying the request.
+</Note>
+
+### Client-side execution with run tokens
+
+API keys are sensitive and must never be exposed on the client side. When you need to invoke a function from a frontend application, use a **run token**. Run tokens are single-use, time-bound (5 minutes) tokens scoped to a specific payload. Generate the token in your backend and pass it to the client.
+
+**Step 1 — Generate a run token in your backend:**
+
+```javascript
+const response = await fetch(
+  "https://api.evervault.com/functions/hello-function/run-token",
+  {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + btoa("<app_id>:<api_key>"),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      payload: { message: encryptedValue },
+    }),
+  }
+);
+const { token } = await response.json();
+```
+
+**Step 2 — Invoke the function from your frontend using the run token:**
+
+```javascript
+await fetch("https://api.evervault.com/functions/hello-function/runs", {
+  method: "POST",
+  headers: {
+    Authorization: "RunToken " + runToken,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    payload: { message: "ev:tk9d:wjfiw..." },
+  }),
+});
+```
+
+<Warning>
+  The payload used to create a run token must match the payload sent when invoking the function. The token is single-use—after it's consumed, it cannot be reused.
+</Warning>
+
+### Asynchronous execution
+
+By default, function runs are synchronous with a maximum timeout of 55 seconds. For long-running workloads, run the function asynchronously by setting `async: true` in the request body. Async runs can execute for up to 15 minutes.
+
+```javascript
+fetch("https://api.evervault.com/functions/hello-function/runs", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: "Basic <credentials>",
+  },
+  body: JSON.stringify({
+    async: true,
+    payload: {
+      name: "ev:Tk9D:oVPHsPvwFHNk73DU:AglNWOgZekolcrxdxSpZJOusBgE+C9eWSapGIZkgTsUj:JKeSkdhVE9SCXqQINID4oBRCE/VhTb56VWGqyObP:$",
+    },
+  }),
+});
+```
+
+## Encrypting data inside a function
+
+Access the `encrypt` function through the `context` parameter to encrypt data before returning it from your handler. The resulting ciphertext uses your app's keys.
+
+<CodeGroup>
+```javascript Node.js
+exports.handler = async (data, context) => {
+  // data.cardNumber is already decrypted here
+  const processedResult = process(data.cardNumber);
+
+  return {
+    // Re-encrypt before returning so plaintext never leaves the function
+    result: await context.encrypt(processedResult),
+  };
+};
+```
+
+```python Python
+async def handler(data, context):
+    # data["card_number"] is already decrypted here
+    processed_result = process(data["card_number"])
+
+    return {
+        # Re-encrypt before returning
+        "result": await context.encrypt(processed_result)
+    }
+```
+</CodeGroup>
+
+## Configuration
+
+Configure your function using a `function.toml` file in the root of your repository. Evervault automatically picks it up at build time.
+
+```toml
+[function]
+# The name of your function
+name = "your-function-name"
+
+# The language runtime to use
+# Node.js: node@18, node@20
+# Python: python@3.9, python@3.10, python@3.11
+language = "node@18"
+
+# Override the default entry point (format: <FILE>.<FUNCTION>)
+handler = "main.myFunc"
+
+# Execution timeout in seconds
+# Synchronous max: 55s  |  Asynchronous max: 900s  |  Default: 30s
+timeout = 45
+```
+
+### Dependencies
+
+Evervault installs dependencies from `package.json` (Node.js) or `requirements.txt` (Python) at deploy time. Non-development dependencies only.
+
+- **Node.js**: If a `node_modules` folder is present in your repository, dependency installation is skipped. Use this to bundle private packages.
+- **Python**: Python runtimes include the `gpg` command-line tool. Virtual environments are supported inside your Dockerfile.
+- If a required dependency is missing from your manifest, an `InitializationError` is thrown at runtime.
+
+### Environment variables
+
+Manage environment variables for your function in the [Evervault Dashboard](https://app.evervault.com) or with the CLI:
+
+```bash
+# Set a regular environment variable
+ev function env set --key API_URL --value https://api.example.com
+
+# Set a secret (value is encrypted at rest, decrypted at runtime only)
+ev function env set --key PARTNER_API_KEY --value sk_live_abc123 --secret
+```
+
+<Warning>
+  Mark all sensitive values—API keys, access tokens, credentials—as secrets when creating them. Secrets are stored and displayed in their encrypted form everywhere except inside the running function handler.
+</Warning>
+
+| Context | Value visibility |
+|---|---|
+| Evervault Dashboard | Encrypted |
+| CLI `get` command | Encrypted |
+| Function handler (runtime) | Plaintext |
+
+## Networking
+
+### Inbound access control
+
+By default, your function responds to any request made with a valid Evervault API key or run token. Restrict access by adding IP addresses to the inbound allowlist in the dashboard. Only requests originating from those IPs can invoke the function.
+
+### Egress access control
+
+By default, your function can make outbound requests to any endpoint. Add domain names to the egress allowlist in the dashboard to restrict outbound traffic to specific hosts.
+
+## Limits
+
+| Resource | Limit |
+|---|---|
+| Memory | 1,024 MB |
+| CPU cores | 2 |
+| Ephemeral storage | 512 MB |
+| Invocation payload | 1 MB |
+| In-function data pull | 1 GB |
+| Synchronous timeout | 55 s |
+| Asynchronous timeout | 900 s (15 min) |
+| Rate limit (sandbox) | 100 RPM |
+| Rate limit (production) | 6,000 RPM |
+
+<Warning>
+  Don't use ephemeral storage for sensitive data. It's possible for ephemeral data to persist across invocations, which increases the risk of an accidental data leak.
+</Warning>
+
+Contact [support@evervault.com](mailto:support@evervault.com) if you need higher rate limits or more resources.
+
+## Observability
+
+View logs for all function runs in the [Evervault Dashboard](https://app.evervault.com). Learn more in the [Observability guide](/more/integrations).

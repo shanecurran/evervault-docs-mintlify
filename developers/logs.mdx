@@ -1,0 +1,93 @@
+---
+title: "Querying Logs with Evervault Query Language (EQL)"
+sidebarTitle: "Logs"
+description: "View and filter all request and response logs for your Evervault resources using EQL—the Evervault Query Language—directly in the Dashboard."
+---
+
+Every request you send to an Evervault resource generates a log entry that captures the full request and response. You can view and filter these logs from the **Logs** view in the [Evervault Dashboard](https://app.evervault.com). Logs cover all resource types—Relay, Functions, Enclaves, and card products—so you have a single place to observe and debug your Evervault traffic.
+
+## Evervault Query Language (EQL)
+
+Use the Evervault Query Language (EQL) to filter logs by any combination of attributes. EQL lets you express precise queries using field names, operators, and boolean logic—all in a compact, readable syntax.
+
+```text
+// Find all logs with a relay category and a 4xx response status
+category="relay" AND response.status>=400
+```
+
+## Operators
+
+The following operators are available in EQL. Not every operator applies to every field—refer to the [Searchable Fields](#searchable-fields) table for per-field availability.
+
+| Operator | Meaning | Example |
+|---|---|---|
+| `=` | Exact match | `request.method="POST"` |
+| `!=` | Not equal | `function.status!="success"` |
+| `>` | Greater than | `response.status>399` |
+| `<` | Less than | `response.status<500` |
+| `>=` | Greater than or equal to | `response.status>=400` |
+| `<=` | Less than or equal to | `response.status<=299` |
+| `:` | Contains | `url.path:"/checkout"` |
+
+## Compound Queries
+
+Combine multiple filters using `AND`, `OR`, and parentheses to build precise queries.
+
+```text
+// AND: all conditions must match
+category="relay" AND response.status>=400
+
+// OR: any condition can match
+request.method="POST" OR request.method="PUT"
+
+// Grouped: use parentheses to control evaluation order
+(category="function" AND function.status="failure") OR response.status>=500
+```
+
+## Searchable Fields
+
+The table below lists every field you can query in EQL, along with the operators each field supports.
+
+| Field | Supported Operators |
+|---|---|
+| `log.id` — Unique identifier of the log. | `=`, `!=` |
+| `resource.id` — ID of the Evervault resource. | `=`, `!=` |
+| `category` — Event category (e.g., `relay`, `function`). | `=`, `!=` |
+| `request.method` — HTTP method used in the request. | `=`, `!=` |
+| `request.content_type` — Content type of the request. | `=`, `!=` |
+| `request.headers` — Headers sent in the HTTP request. | `=`, `!=`, `:` |
+| `request.body` — Body of the HTTP request. | `=`, `!=`, `:` |
+| `response.status` — HTTP response status code. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `response.content_type` — Content type of the response. | `=`, `!=` |
+| `response.headers` — Headers sent in the HTTP response. | `=`, `!=`, `:` |
+| `response.body` — Body of the HTTP response. | `=`, `!=`, `:` |
+| `url.full` — Full URL requested. | `=`, `!=`, `:` |
+| `url.domain` — Domain part of the URL. | `=`, `!=` |
+| `url.path` — Path part of the URL. | `=`, `!=`, `:` |
+| `url.query` — Query string part of the URL. | `=`, `!=` |
+| `url.port` — Port part of the URL. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `function.id` — Unique identifier of the function. | `=`, `!=` |
+| `function.run_id` — Unique identifier of the function run. | `=`, `!=` |
+| `function.name` — Name of the function. | `=`, `!=` |
+| `function.log` — Log output of the function. | `=`, `!=`, `:` |
+| `function.status` — Status of the function run. | `=`, `!=` |
+| `function.initialisation.duration` — Duration of function initialisation. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `function.duration` — Total duration of the function run. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `crypto.fields.encryptCount` — Number of fields encrypted. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `crypto.fields.decryptCount` — Number of fields decrypted. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `crypto.files.encryptCount` — Number of files encrypted. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `crypto.files.decryptCount` — Number of files decrypted. | `=`, `!=`, `>`, `<`, `>=`, `<=` |
+| `network_token.id` — Unique identifier of the network token. | `=`, `!=` |
+| `3ds.id` — Unique identifier of the 3D Secure session. | `=`, `!=` |
+| `3ds.status` — Status of the 3D Secure session. | `=`, `!=` |
+| `3ds.authentication_flow` — Authentication flow used in the 3DS session. | `=`, `!=` |
+| `3ds.card.last_four` — Last four digits of the card number. | `=`, `!=` |
+| `3ds.card.funding` — Card funding type. | `=`, `!=` |
+| `3ds.card.issuer` — Card issuer. | `=`, `!=` |
+| `3ds.card.country` — Country the card was issued in. | `=`, `!=` |
+| `3ds.card.currency` — Currency of the card. | `=`, `!=` |
+| `3ds.card.segment` — Card segment. | `=`, `!=` |
+| `3ds.card.brand` — Card brand. | `=`, `!=` |
+| `3ds.payment_type` — Type of payment. | `=`, `!=` |
+| `3ds.initiator` — Initiator of the 3DS session. | `=`, `!=` |
+| `3ds.version` — Version of the 3DS protocol used. | `=`, `!=` |

@@ -1,72 +1,133 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mintlify Starter Kit",
+  "name": "Evervault",
+  "theme": "luma",
+  "favicon": "https://media.brand.dev/485a0ca8-d408-481b-a429-ee20e81566c5.svg",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#6633ee",
+    "light": "#040404"
   },
-  "favicon": "/favicon.svg",
-  "navigation": {
-    "pages": [
-      {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "quickstart"
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
+  "fonts": {
+    "heading": {
+      "family": "Inter"
+    },
+    "body": {
+      "family": "Inter"
     }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
   },
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/evervault"
     }
   },
-  "contextual": {
-    "options": [
-      "copy",
-      "view",
-      "chatgpt",
-      "claude",
-      "perplexity",
-      "mcp",
-      "cursor",
-      "vscode"
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "core-concepts",
+              "developers/api-keys",
+              "developers/sandbox"
+            ]
+          },
+          {
+            "group": "Core Products",
+            "pages": [
+              "relay",
+              "functions",
+              "enclaves",
+              "fingerprint"
+            ]
+          },
+          {
+            "group": "Cards",
+            "pages": [
+              "cards/card-collection",
+              "cards/3d-secure",
+              "cards/network-tokens",
+              "cards/apple-pay",
+              "cards/google-pay",
+              "cards/reveal",
+              "cards/card-account-updater",
+              "cards/real-time-account-updater",
+              "cards/insights",
+              "cards/pre-chargeback-alerts"
+            ]
+          },
+          {
+            "group": "Compliance",
+            "pages": [
+              "compliance/pci-compliance",
+              "compliance/asv-scans",
+              "compliance/gdpr",
+              "compliance/hipaa"
+            ]
+          },
+          {
+            "group": "Platform",
+            "pages": [
+              "developers/evervault-encryption",
+              "developers/data-policies",
+              "developers/webhooks",
+              "developers/logs",
+              "more/integrations",
+              "more/saml",
+              "more/faq"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDKs",
+        "groups": [
+          {
+            "group": "Client-Side",
+            "pages": [
+              "sdks/javascript",
+              "sdks/react",
+              "sdks/ios",
+              "sdks/android",
+              "sdks/react-native",
+              "sdks/cli"
+            ]
+          },
+          {
+            "group": "Server-Side",
+            "pages": [
+              "sdks/node",
+              "sdks/python",
+              "sdks/ruby",
+              "sdks/java",
+              "sdks/php",
+              "sdks/go"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "api-reference/overview",
+              "api-reference/encrypt-decrypt",
+              "api-reference/relay",
+              "api-reference/functions",
+              "api-reference/3d-secure",
+              "api-reference/network-tokens",
+              "api-reference/card-account-updater",
+              "api-reference/insights",
+              "api-reference/webhooks"
+            ]
+          }
+        ]
+      }
     ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
   }
 }

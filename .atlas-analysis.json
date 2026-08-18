@@ -1,0 +1,158 @@
+{
+  "projectType": "saas",
+  "projectName": "Evervault",
+  "projectDescription": "Evervault is a developer-first security platform for collecting, encrypting, and processing sensitive data—including payment card data—without increasing compliance scope.",
+  "theme": "luma",
+  "primaryColor": "#6633ee",
+  "lightColor": "#040404",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "core-concepts",
+              "developers/api-keys",
+              "developers/sandbox"
+            ]
+          },
+          {
+            "group": "Core Products",
+            "pages": [
+              "relay",
+              "functions",
+              "enclaves",
+              "fingerprint"
+            ]
+          },
+          {
+            "group": "Cards",
+            "pages": [
+              "cards/card-collection",
+              "cards/3d-secure",
+              "cards/network-tokens",
+              "cards/apple-pay",
+              "cards/google-pay",
+              "cards/reveal",
+              "cards/card-account-updater",
+              "cards/real-time-account-updater",
+              "cards/insights",
+              "cards/pre-chargeback-alerts"
+            ]
+          },
+          {
+            "group": "Compliance",
+            "pages": [
+              "compliance/pci-compliance",
+              "compliance/asv-scans",
+              "compliance/gdpr",
+              "compliance/hipaa"
+            ]
+          },
+          {
+            "group": "Platform",
+            "pages": [
+              "developers/evervault-encryption",
+              "developers/data-policies",
+              "developers/webhooks",
+              "developers/logs",
+              "more/integrations",
+              "more/saml",
+              "more/faq"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDKs",
+        "groups": [
+          {
+            "group": "Client-Side",
+            "pages": [
+              "sdks/javascript",
+              "sdks/react",
+              "sdks/ios",
+              "sdks/android",
+              "sdks/react-native",
+              "sdks/cli"
+            ]
+          },
+          {
+            "group": "Server-Side",
+            "pages": [
+              "sdks/node",
+              "sdks/python",
+              "sdks/ruby",
+              "sdks/java",
+              "sdks/php",
+              "sdks/go"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "api-reference/overview",
+              "api-reference/encrypt-decrypt",
+              "api-reference/relay",
+              "api-reference/functions",
+              "api-reference/3d-secure",
+              "api-reference/network-tokens",
+              "api-reference/card-account-updater",
+              "api-reference/insights",
+              "api-reference/webhooks"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Dual-custody encryption model — you store encrypted data, Evervault manages keys",
+    "Card Collection via secure iframe UI components (PCI DSS SAQ A scope reduction)",
+    "Relay — configurable network proxy that encrypts/decrypts data in transit",
+    "Functions — serverless secure compute for processing encrypted data",
+    "Enclaves — deploy Docker containers inside AWS Nitro confidential computing environments",
+    "3D Secure authentication with built-in Evervault 3DS server",
+    "Network Tokens — replace card PANs with network-issued tokens",
+    "Card Account Updater and Real-Time Account Updater",
+    "Apple Pay and Google Pay integrations",
+    "BIN Lookup, Card Insights, and PAR Lookup",
+    "Pre-Chargeback Alerts (Verifi RDR and Ethoca)",
+    "PCI DSS Level 1 Service Provider compliance, SOC 2 Type II, HIPAA, GDPR support",
+    "ASV Scans for PCI DSS quarterly scanning requirements",
+    "Data Policies for fine-grained decryption access control",
+    "Sandbox environments for safe pre-production testing"
+  ],
+  "publicApiSurface": [
+    "POST /encrypt",
+    "POST /decrypt",
+    "POST /fingerprint",
+    "POST /payments/3ds-sessions",
+    "GET /payments/3ds-sessions/:id",
+    "POST /payments/network-tokens",
+    "GET /payments/network-tokens/:id",
+    "POST /payments/card-account-updates",
+    "POST /payments/real-time-account-updates",
+    "POST /payments/insights",
+    "GET /payments/bin/:bin",
+    "GET/POST/PUT/DELETE /relay/destinations",
+    "POST /v2/functions/:name/runs",
+    "POST /client-side-tokens",
+    "POST/GET/DELETE /webhook-endpoints",
+    "Evervault() JS constructor — encrypt(), decrypt(), ui.card(), ui.threeDSecure(), ui.applePay(), ui.googlePay(), ui.pin()",
+    "EvervaultProvider React component — Card, ThreeDSecure, Reveal, Pin components",
+    "Node SDK — encrypt(), decrypt(), createClientSideDecryptToken(), functions.run(), createRelayHttpsAgent(), enableOutboundRelay()",
+    "Python SDK — evervault.encrypt(), decrypt(), run(), enable_outbound_relay(), attestable_enclave_session()",
+    "Go SDK — MakeClient(), Encrypt(), Decrypt(), RunFunction(), EnclaveClient()",
+    "CLI — ev encrypt, ev decrypt, ev relay create/deploy, ev function init/deploy/run, ev enclave init/build/deploy"
+  ]
+}
